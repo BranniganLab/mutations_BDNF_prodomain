@@ -67,7 +67,7 @@ def do_stats(data):
     return float(sem)
 
 
-def bootstrap_pearson_ci(x, y, n_bootstrap=10000, confidence=0.95, seed=42):
+def bootstrap_pearson_ci(x, y, n_bootstrap, confidence, seed):
     """
     Calculate a bootstrap confidence interval for Pearson's correlation.
 
@@ -90,8 +90,14 @@ def bootstrap_pearson_ci(x, y, n_bootstrap=10000, confidence=0.95, seed=42):
         Lower and upper confidence interval bounds.
     """
 
-    x = np.asarray(x)
-    y = np.asarray(y)
+    x = np.asarray(x, dtype=float)
+    y = np.asarray(y, dtype=float)
+
+    if len(x) != len(y) or len(x) < 3:
+        raise ValueError("Pearson correlation requires at least three paired observations.")
+
+    if np.std(x) == 0 or np.std(y) == 0:
+        raise ValueError("Pearson correlation is undefined when either variable has no variation.")
 
     rng = np.random.default_rng(seed)
 
@@ -99,7 +105,7 @@ def bootstrap_pearson_ci(x, y, n_bootstrap=10000, confidence=0.95, seed=42):
 
     bootstrap_r = []
 
-    for _ in range(n_bootstrap):
+    for bootstrap_index in range(n_bootstrap):
 
         indices = rng.choice(len(x), size=len(x), replace=True)
 
@@ -114,6 +120,9 @@ def bootstrap_pearson_ci(x, y, n_bootstrap=10000, confidence=0.95, seed=42):
 
         bootstrap_r.append(r_boot)
 
+    if not bootstrap_r:
+        raise ValueError("All bootstrap resamples had zero variation; confidence interval is undefined.")
+
     alpha = 1 - confidence
 
     ci_lower, ci_upper = np.percentile(
@@ -124,14 +133,15 @@ def bootstrap_pearson_ci(x, y, n_bootstrap=10000, confidence=0.95, seed=42):
     return r, ci_lower, ci_upper
 
 
-
-def plot_rg_vs_ree(ax):
+def plot_rg_vs_ree(ax, correlation_results):
     """
     Plot average Rg versus average Ree.
         
     Arguments
         ax : matplotlib.axes._subplots.AxesSubplot
             The axes on which to plot the data.
+    correlation_results : list
+        List to which the correlation statistics are appended.
     
     Returns
         None
@@ -152,7 +162,9 @@ def plot_rg_vs_ree(ax):
         rg_values.append(avg_rg)
         ree_values.append(avg_ree)
 
-    r, p = stats.pearsonr(ree_values, rg_values)
+    r, ci_lower, ci_upper = bootstrap_pearson_ci(ree_values, rg_values, N_BOOTSTRAP, CONFIDENCE_LEVEL, BOOTSTRAP_SEED)
+    p = stats.pearsonr(ree_values, rg_values).pvalue
+    correlation_results.append(("Rg_vs_Ree", len(sequences), r, ci_lower, ci_upper, p))
 
     ax.set_xlim(30, 38)
     ax.xaxis.set_major_locator(MultipleLocator(1))
@@ -191,13 +203,15 @@ def plot_rg_vs_ree(ax):
 #     ax.set_xlim(26, 52)
 #     ax.xaxis.set_major_locator(MultipleLocator(3))
 
-def plot_ree_vs_n_c_contacts(ax):
+def plot_ree_vs_n_c_contacts(ax, correlation_results):
     """
     Plot average Ree versus frequency of states that display termini contacts.
         
     Arguments
         ax : matplotlib.axes._subplots.AxesSubplot
             The axes on which to plot the data.
+    correlation_results : list
+        List to which the correlation statistics are appended.
 
     Returns
         None
@@ -217,7 +231,9 @@ def plot_ree_vs_n_c_contacts(ax):
         ree_values.append(avg_ree)
         termini_values.append(n_c_contact_frequency)
 
-    r, p = stats.pearsonr(termini_values, ree_values)
+    r, ci_lower, ci_upper = bootstrap_pearson_ci(termini_values, ree_values, N_BOOTSTRAP, CONFIDENCE_LEVEL, BOOTSTRAP_SEED + 1)
+    p = stats.pearsonr(termini_values, ree_values).pvalue
+    correlation_results.append(("Ree_vs_NC_contact_frequency", len(sequences), r, ci_lower, ci_upper, p))
 
     ax.set_xlabel(r'$n$-$c$ contact frequency (%)',fontsize=20)
     ax.set_xlim(26, 52)
@@ -238,14 +254,16 @@ def plot_multipanel():
     """
     fig, axes = plt.subplots(1,2,figsize=(15, 6))
 
+    correlation_results = []
+
     # Left panel
-    plot_rg_vs_ree(axes[0])
+    plot_rg_vs_ree(axes[0], correlation_results)
 
     # Right panel
     # plot_rg_vs_n_c_contacts(axes[0, 1])
 
     # Right panel
-    plot_ree_vs_n_c_contacts(axes[1])
+    plot_ree_vs_n_c_contacts(axes[1], correlation_results)
 
     axes[0].set_ylabel(r'$\langle R_{g} \rangle$ (Å)', fontsize=20)
     axes[0].set_ylim(17.7, 19.4)
@@ -264,6 +282,12 @@ def plot_multipanel():
     plt.savefig(f"{output_path}/global_property_correlations.pdf",bbox_inches='tight')
     plt.close()
 
+    results_file = f"{output_path}/{RESULTS_FILENAME}"
+    with open(results_file, "w") as results:
+        results.write("Correlation\tN_sequences\tPearson_r\tCI_lower\tCI_upper\tP_value\tConfidence\tBootstrap_resamples\n")
+        for correlation in correlation_results:
+            results.write(f"{correlation[0]}\t{correlation[1]}\t{correlation[2]:.6g}\t{correlation[3]:.6g}\t{correlation[4]:.6g}\t{correlation[5]:.6g}\t{CONFIDENCE_LEVEL}\t{N_BOOTSTRAP}\n")
+
 if __name__ == '__main__':
 
     parser = argparse.ArgumentParser(description="Plots rg vs ree, rg vs termini contact frequency and ree vs termini contact frequency.")
@@ -273,7 +297,9 @@ if __name__ == '__main__':
     parser.add_argument("--n_independent_samples", required=False, default=1088, help="Number of samples (1088).")
     parser.add_argument("--sequences", required=False, default="V66 M66 F66 A66 Y66 L66 I66", help="Sequence names.")
     parser.add_argument("--N_blob_index", required=False, default=2, help="Index of the N-terminal blob depending on blobulation settings.")
-    parser.add_argument("--C_blob_index", required=False, default=14, help="Index of the C-terminal blob depending on blobulation settings.")
+    parser.add_argument("--C_blob_index", required=False, default=16, help="Index of the C-terminal blob depending on blobulation settings.")
+    parser.add_argument("--n_bootstrap", required=False, type=int, default=10000, help="Number of bootstrap resamples.")
+    parser.add_argument("--seed", required=False, type=int, default=42, help="Random seed for reproducible bootstrap confidence intervals.")
     
     args = parser.parse_args()
 
@@ -283,7 +309,17 @@ if __name__ == '__main__':
     sequences = args.sequences.split()
     N_blob_index = int(args.N_blob_index)
     C_blob_index = int(args.C_blob_index)
+    N_BOOTSTRAP = args.n_bootstrap
+    BOOTSTRAP_SEED = args.seed
 
-    plot_multipanel()       
+    N_BOOTSTRAP = 10000
+    CONFIDENCE_LEVEL = 0.95
+    BOOTSTRAP_SEED = 42 # random seed for reproducible bootstrap confidence intervals
+    RESULTS_FILENAME = "global_property_correlation_statistics.txt"
+
+    if N_BOOTSTRAP < 1:
+        raise ValueError("n_bootstrap must be positive.")
+
+    plot_multipanel()
 
 
