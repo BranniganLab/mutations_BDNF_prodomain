@@ -30,6 +30,26 @@ def read_data_file(sequence):
     
     return OR_data
 
+
+def read_effective_sample_sizes(effective_sample_sizes_file):
+    """
+    Reads the effective sample size for each sequence.
+
+    Arguments
+        effective_sample_sizes_file : str
+            Path to the tab-delimited effective sample-size summary.
+
+    Returns
+        dict
+            Mapping of sequence names to integer effective sample sizes.
+    """
+
+    effective_sample_sizes_data = pd.read_csv(effective_sample_sizes_file, sep="\t")
+    effective_sample_sizes = effective_sample_sizes_data.set_index("sequence")["n_independent_samples"].astype(int).to_dict()
+
+    return effective_sample_sizes
+
+
 def plot_state_freq():
     """
     Plots the state frequencies for all sequences and blob pairs for a given association.
@@ -59,6 +79,7 @@ def plot_state_freq():
         ], dtype=float)
 
         num_frames = counts.sum()
+        n_independent_samples = effective_sample_sizes[sequence]
 
         # Observed state frequecies (p) for each state
         p = counts / num_frames
@@ -122,7 +143,7 @@ def plot_state_freq():
     ax.tick_params(axis='y', labelsize=18)
 
     plt.tight_layout()
-    plt.savefig(f"{output_path}/{output_file_name}2.pdf", bbox_inches="tight")
+    plt.savefig(f"{output_path}/{output_file_name}.pdf", bbox_inches="tight")
     plt.close()
 
 if __name__ == "__main__":
@@ -138,7 +159,7 @@ if __name__ == "__main__":
     parser.add_argument("--N_blob_index", required=True, type=int)
     parser.add_argument("--C_blob_index", required=True, type=int)
     parser.add_argument("--sequences", required=False, default="F66 M66 V66 L66 A66 Y66 I66", help="Sequence names.")
-    parser.add_argument("--n_independent_samples", required=False, default=1088, help="Number of samples (1088).")
+    parser.add_argument("--effective_sample_sizes_file", required=True, help="Path to the tab-delimited effective sample-size summary.")
 
     args = parser.parse_args()
 
@@ -151,7 +172,7 @@ if __name__ == "__main__":
     N_blob_index = args.N_blob_index
     C_blob_index = args.C_blob_index
     sequences = args.sequences.split()
-    n_independent_samples = int(args.n_independent_samples)
+    effective_sample_sizes = read_effective_sample_sizes(args.effective_sample_sizes_file)
 
     blob_id_to_blob_name = {
         args.variant_blob_index: "v",
