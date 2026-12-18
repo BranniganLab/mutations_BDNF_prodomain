@@ -35,17 +35,17 @@ mol new $structure type gro waitfor all
 mol addfile $traj_without_equilibration type xtc waitfor all
 animate delete beg 0 end 0
 
-# # Measures the radius of gyration over time of the protein that does not include equilibration time
-# source calc_rg_of_protein.tcl
-# calcRgofProtein	$output_dir $traj_without_equilibration_base 
+# Measures the radius of gyration over time of the protein that does not include equilibration time
+source calc_rg_of_protein.tcl
+calcRgofProtein	$output_dir $traj_without_equilibration_base 
 
-# # Measure distance between alpha carbons, sidechains and backbones
-# source calc_alpha_carbon_contacts.tcl 
-# measureContactsCA $residue_contact_distance_cutoff $output_dir "total_ensemble"
-# source calc_sidechain_contacts.tcl
-# measureContactsSC $residue_contact_distance_cutoff $output_dir "total_ensemble"
-# source calc_backbone_contacts.tcl
-# measureContactsBB $residue_contact_distance_cutoff $output_dir "total_ensemble"
+# Measure distance between alpha carbons, sidechains and backbones
+source calc_alpha_carbon_contacts.tcl 
+measureContactsCA $residue_contact_distance_cutoff $output_dir "total_ensemble"
+source calc_sidechain_contacts.tcl
+measureContactsSC $residue_contact_distance_cutoff $output_dir "total_ensemble"
+source calc_backbone_contacts.tcl
+measureContactsBB $residue_contact_distance_cutoff $output_dir "total_ensemble"
 
 if {$seq eq $blobulated_ref_seq} {
 	# Blobulate protein  
@@ -93,13 +93,13 @@ set mediator_index [lindex $resolved_indices 3]
 # source calc_one_pair_blob_contact.tcl
 # calc_one_pair_blob_contact $N_terminal_index $C_terminal_index $blob_distance_cutoff $output_dir $traj_without_equilibration_base
 
-# # Measures odds ratios  
-# source calc_odds_ratios.tcl 
-# calc_odds_ratios $variant_index $N_terminal_index $N_terminal_index $C_terminal_index $blob_distance_cutoff $output_dir $traj_without_equilibration_base
-# calc_odds_ratios $variant_index $C_terminal_index $N_terminal_index $C_terminal_index $blob_distance_cutoff $output_dir $traj_without_equilibration_base
-# calc_odds_ratios $variant_index $mediator_index $mediator_index $N_terminal_index $blob_distance_cutoff $output_dir $traj_without_equilibration_base
-# calc_odds_ratios $mediator_index $N_terminal_index $N_terminal_index $C_terminal_index $blob_distance_cutoff $output_dir $traj_without_equilibration_base
-# calc_odds_ratios $variant_index $mediator_index $mediator_index $C_terminal_index $blob_distance_cutoff $output_dir $traj_without_equilibration_base
+# Measures odds ratios  
+source calc_odds_ratios.tcl 
+calc_odds_ratios $variant_index $N_terminal_index $N_terminal_index $C_terminal_index $blob_distance_cutoff $output_dir $traj_without_equilibration_base
+calc_odds_ratios $variant_index $C_terminal_index $N_terminal_index $C_terminal_index $blob_distance_cutoff $output_dir $traj_without_equilibration_base
+calc_odds_ratios $variant_index $mediator_index $mediator_index $N_terminal_index $blob_distance_cutoff $output_dir $traj_without_equilibration_base
+calc_odds_ratios $mediator_index $N_terminal_index $N_terminal_index $C_terminal_index $blob_distance_cutoff $output_dir $traj_without_equilibration_base
+calc_odds_ratios $variant_index $mediator_index $mediator_index $C_terminal_index $blob_distance_cutoff $output_dir $traj_without_equilibration_base
 
 # # Classfies conformational ensemble into contact states and measures side-chain contacts
 # source classify_contact_state.tcl
