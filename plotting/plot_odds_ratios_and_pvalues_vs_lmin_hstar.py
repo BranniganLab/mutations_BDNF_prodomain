@@ -18,6 +18,26 @@ Bars show odds ratios from effective-sample-size-scaled integer tables, with
 approximate 95% log-Wald confidence intervals and two-sided Fisher-test stars.
 """
 
+
+def read_effective_sample_sizes(effective_sample_sizes_file):
+    """
+    Reads the effective sample size for each sequence.
+
+    Arguments
+        effective_sample_sizes_file : str
+            Path to the tab-delimited effective sample-size summary.
+
+    Returns
+        dict
+            Mapping of sequence names to integer effective sample sizes.
+    """
+
+    effective_sample_sizes_data = pd.read_csv(effective_sample_sizes_file, sep="\t")
+    effective_sample_sizes = effective_sample_sizes_data.set_index("sequence")["n_independent_samples"].astype(int).to_dict()
+
+    return effective_sample_sizes
+
+
 def odds_ratio_and_ci(path, n_independent_samples):
     """
     Computes the odds ratio and confidence interval from an odds-ratio file.
@@ -188,7 +208,7 @@ def resolve_input_path(input_path):
 
 
 
-def collect_odds_ratio_statistics(input_path, sequences, n_independent_samples):
+def collect_odds_ratio_statistics(input_path, sequences, effective_sample_sizes):
     """
     Reads each contingency table once and calculates statistics for all figures.
 
@@ -197,8 +217,9 @@ def collect_odds_ratio_statistics(input_path, sequences, n_independent_samples):
             Replica root containing the parameter directories.
         sequences : list[str]
             Sequence names to analyze.
-        n_independent_samples : int
-            Effective sample count used for Fisher tests and confidence bounds.
+        effective_sample_sizes : dict
+            Mapping of sequence names to integer effective sample sizes used for
+            Fisher tests and confidence bounds.
 
     Returns
         dict
@@ -214,6 +235,7 @@ def collect_odds_ratio_statistics(input_path, sequences, n_independent_samples):
             for sequence in sequences:
                 filename = f"{sequence}_wrapped_centered_PIF_equil_del_odds_ratios_{mappings[association]}.txt"
                 data_path = input_path / directory / filename
+                n_independent_samples = effective_sample_sizes[sequence]
                 statistics[association][(sequence, lmin, hstar)] = odds_ratio_and_ci(data_path, n_independent_samples)
 
 
@@ -347,7 +369,7 @@ def main():
     """
     Generates odds-ratio and p-value figures from the same contingency tables.
 
-    Uses the command-line paths, sequences, and effective sample count configured
+    Uses the command-line paths, sequences, and effective sample sizes configured
     by the entry point, with a single shared parameter dataset definition.
 
     Arguments
@@ -367,7 +389,7 @@ def main():
 
     resolved_input_path = resolve_input_path(input_path)
     output_path.mkdir(parents=True, exist_ok=True)
-    statistics = collect_odds_ratio_statistics(resolved_input_path, SEQUENCES, n_independent_samples)
+    statistics = collect_odds_ratio_statistics(resolved_input_path, SEQUENCES, effective_sample_sizes)
     p_values = {
         association: {
             key: result[3] for key, result in association_statistics.items()
@@ -437,15 +459,15 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser(description="Plot odds ratios and Fisher p-values for Lmin and Hstar parameter sets.")
     parser.add_argument("--input_path", required=True, help="Root containing replica_0/Lmin*_Hstar* directories")
     parser.add_argument("--output_path", required=True, help="Directory in which to save the three output PDFs.")
-    parser.add_argument("--n_independent_samples", required=False, type=int, default=1088, help="Number of independent samples.")
+    parser.add_argument("--effective_sample_sizes_file", required=True, help="Path to the tab-delimited effective sample-size summary.")
     parser.add_argument("--sequences", required=False, default="F66 M66 V66 L66 A66 Y66 I66", help="Space-separated sequence names.")
 
     args = parser.parse_args()
 
     input_path = Path(args.input_path)
     output_path = Path(args.output_path)
-    n_independent_samples = args.n_independent_samples
     sequences = args.sequences.split()
+    effective_sample_sizes = read_effective_sample_sizes(args.effective_sample_sizes_file)
 
     ASSOCIATIONS = [
         r"$v$-$n$ $\rightarrow$ $n$-$c$",
