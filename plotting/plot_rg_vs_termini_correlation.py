@@ -33,6 +33,26 @@ def read_data(sequence, data_type):
 
     return data
 
+
+def read_effective_sample_sizes(effective_sample_sizes_file):
+    """
+    Reads the effective sample size for each sequence.
+
+    Arguments
+        effective_sample_sizes_file : str
+            Path to the tab-delimited effective sample-size summary.
+
+    Returns
+        dict
+            Mapping of sequence names to integer effective sample sizes.
+    """
+
+    effective_sample_sizes_data = pd.read_csv(effective_sample_sizes_file, sep="\t")
+    effective_sample_sizes = effective_sample_sizes_data.set_index("sequence")["n_independent_samples"].astype(int).to_dict()
+
+    return effective_sample_sizes
+
+
 def average_data(data):
     """
     Computes the average of the given data.
@@ -48,13 +68,15 @@ def average_data(data):
     
     return data['data'].mean()
 
-def do_stats(data):
+def do_stats(data, n_independent_samples):
     """
     Compute the standard error of the mean (SEM) for the given data.
     
     Arguments
         data : pandas.DataFrame
             A DataFrame containing the data.
+        n_independent_samples : int
+            Number of independent samples.
 
     Returns
         sem : float
@@ -151,7 +173,7 @@ def plot_rg_vs_ree(ax, correlation_results):
 
     for sequence in sequences:
         rg = read_data(sequence, 'rg') 
-        sem_rg = do_stats(rg)
+        sem_rg = do_stats(rg, effective_sample_sizes[sequence])
         avg_rg = average_data(read_data(sequence, 'rg'))
         avg_ree = average_data(read_data(sequence, 'ree'))
 
@@ -186,7 +208,7 @@ def plot_rg_vs_ree(ax, correlation_results):
 
 #     for sequence in sequences:
 #         rg = read_data(sequence, 'rg')
-#         sem_rg = do_stats(rg)
+#         sem_rg = do_stats(rg, effective_sample_sizes[sequence])
 #         avg_rg = average_data(read_data(sequence, 'rg'))
 #         contact_frequency = (average_data(read_data(sequence, 'single_pair_blob_contact_2_16'))) * 100
         
@@ -221,7 +243,7 @@ def plot_ree_vs_n_c_contacts(ax, correlation_results):
 
     for sequence in sequences:
         ree = read_data(sequence, 'ree')
-        sem_ree = do_stats(ree)
+        sem_ree = do_stats(ree, effective_sample_sizes[sequence])
         avg_ree = average_data(read_data(sequence, 'ree'))
         n_c_contact_frequency = (average_data(read_data(sequence, f'single_pair_blob_contact_{N_blob_index}_{C_blob_index}'))) * 100
         
@@ -294,7 +316,7 @@ if __name__ == '__main__':
 
     parser.add_argument("--input_path", required=True, help="Path to the input data.") 
     parser.add_argument("--output_path", required=True, help="Path to the output data.")
-    parser.add_argument("--n_independent_samples", required=False, default=1088, help="Number of samples (1088).")
+    parser.add_argument("--effective_sample_sizes_file", required=True, help="Path to the tab-delimited effective sample-size summary.")
     parser.add_argument("--sequences", required=False, default="V66 M66 F66 A66 Y66 L66 I66", help="Sequence names.")
     parser.add_argument("--N_blob_index", required=False, default=2, help="Index of the N-terminal blob depending on blobulation settings.")
     parser.add_argument("--C_blob_index", required=False, default=16, help="Index of the C-terminal blob depending on blobulation settings.")
@@ -305,8 +327,8 @@ if __name__ == '__main__':
 
     input_path = args.input_path
     output_path = args.output_path
-    n_independent_samples = int(args.n_independent_samples)
     sequences = args.sequences.split()
+    effective_sample_sizes = read_effective_sample_sizes(args.effective_sample_sizes_file)
     N_blob_index = int(args.N_blob_index)
     C_blob_index = int(args.C_blob_index)
     N_BOOTSTRAP = args.n_bootstrap
