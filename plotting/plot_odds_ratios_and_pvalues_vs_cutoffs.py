@@ -21,6 +21,25 @@ Formatting and analysis constants are configured below the main entry point.
 """
 
 
+def read_effective_sample_sizes(effective_sample_sizes_file):
+    """
+    Reads the effective sample size for each sequence.
+
+    Arguments
+        effective_sample_sizes_file : str
+            Path to the tab-delimited effective sample-size summary.
+
+    Returns
+        dict
+            Mapping of sequence names to integer effective sample sizes.
+    """
+
+    effective_sample_sizes_data = pd.read_csv(effective_sample_sizes_file, sep="\t")
+    effective_sample_sizes = effective_sample_sizes_data.set_index("sequence")["n_independent_samples"].astype(int).to_dict()
+
+    return effective_sample_sizes
+
+
 def scale_contingency_table(counts, n_independent_samples):
     """
     Scales frame counts to the effective sample size and preserves the sum.
@@ -138,7 +157,7 @@ def resolve_input_path(input_path):
     raise FileNotFoundError(f"Could not find {FIRST_DIRECTORY} below {input_path} or below {input_path / 'replica_0'}.")
 
 
-def collect_odds_ratio_statistics(input_path, sequences, n_independent_samples):
+def collect_odds_ratio_statistics(input_path, sequences, effective_sample_sizes):
     """
     Collects odds ratios, confidence bounds, and p-values across cutoff values.
 
@@ -147,8 +166,8 @@ def collect_odds_ratio_statistics(input_path, sequences, n_independent_samples):
             Root containing the Lmin4_Hstar0.37 cutoff directory.
         sequences : list[str]
             Sequence names to include.
-        n_independent_samples : int
-            The number of statistically independent samples.
+        effective_sample_sizes : dict
+            Mapping of sequence names to integer effective sample sizes.
 
     Returns
         tuple
@@ -177,6 +196,7 @@ def collect_odds_ratio_statistics(input_path, sequences, n_independent_samples):
                 if not path.exists():
                     raise FileNotFoundError(path)
 
+                n_independent_samples = effective_sample_sizes[sequence]
                 odds_ratio, ci_lower, ci_upper, p_value = get_fisher_results(path, n_independent_samples)
                 odds_ratios[association][(sequence, cutoff)] = odds_ratio
                 ci_lowers[association][(sequence, cutoff)] = ci_lower
@@ -313,7 +333,7 @@ def main():
     parser = argparse.ArgumentParser(description="Plot scaled Fisher p-values and odds ratios for cutoff comparisons.")
     parser.add_argument("--input_path", required=True, help="Root containing Lmin4_Hstar0.37_original_params or replica_0.")
     parser.add_argument("--output_path", required=True, help="Directory for the output PDF files.")
-    parser.add_argument("--n_independent_samples", type=int, default=DEFAULT_INDEPENDENT_SAMPLES, help="Effective independent sample count (1088).")
+    parser.add_argument("--effective_sample_sizes_file", required=True, help="Path to the tab-delimited effective sample-size summary.")
     parser.add_argument("--sequences", default=" ".join(SEQUENCES), help="Space-separated sequence names.")
 
     args = parser.parse_args()
@@ -322,8 +342,8 @@ def main():
     output_path.mkdir(parents=True, exist_ok=True)
     sequences = args.sequences.split()
 
-    n_independent_samples = args.n_independent_samples
-    odds_ratios, ci_lowers, ci_uppers, p_values = collect_odds_ratio_statistics(input_path, sequences, n_independent_samples)
+    effective_sample_sizes = read_effective_sample_sizes(args.effective_sample_sizes_file)
+    odds_ratios, ci_lowers, ci_uppers, p_values = collect_odds_ratio_statistics(input_path, sequences, effective_sample_sizes)
     plot_pvalues_vs_cutoff(p_values, output_path / PVALUE_FILENAME, sequences)
     plot_odds_ratios_vs_cutoff(odds_ratios, ci_lowers, ci_uppers, p_values, output_path / ODDS_RATIO_FILENAME, sequences)
 
@@ -341,7 +361,6 @@ if __name__ == "__main__":
     ODDS_LEGEND_COLUMNS = 3
 
     # Statistical settings.
-    DEFAULT_INDEPENDENT_SAMPLES = 1088
     CONFIDENCE_Z_SCORE = 1.96
     SIGNIFICANCE_THRESHOLD = 0.05
     TWO_STAR_THRESHOLD = 0.01
