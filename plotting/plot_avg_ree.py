@@ -29,7 +29,26 @@ def read_data(sequence):
     return data
 
 
-def do_stats(data):
+def read_effective_sample_sizes(effective_sample_sizes_file):
+    """
+    Reads the effective sample size for each sequence.
+
+    Arguments
+        effective_sample_sizes_file : str
+            Path to the tab-delimited effective sample-size summary.
+
+    Returns
+        dict
+            Mapping of sequence names to integer effective sample sizes.
+    """
+
+    effective_sample_sizes_data = pd.read_csv(effective_sample_sizes_file, sep="\t")
+    effective_sample_sizes = effective_sample_sizes_data.set_index("sequence")["n_independent_samples"].astype(int).to_dict()
+
+    return effective_sample_sizes
+
+
+def do_stats(data, n_independent_samples):
     """
     Computes the standard error of the mean for the given data.
 
@@ -79,10 +98,12 @@ def plot_avg_ree():
     for sequence in sequences:
         ree_data = read_data(sequence)
         average_ree = average_data(ree_data)
+        n_independent_samples = effective_sample_sizes[sequence]
+        standard_error = do_stats(ree_data, n_independent_samples)
 
         axis.bar(sequence, average_ree, color='gray')
-        axis.errorbar(sequence, average_ree, yerr=do_stats(ree_data), capsize=3, elinewidth=1, color='black')
-        print(sequence, round(average_ree, 1), round(do_stats(ree_data), 2))
+        axis.errorbar(sequence, average_ree, yerr=standard_error, capsize=3, elinewidth=1, color='black')
+        print(sequence, round(average_ree, 1), round(standard_error, 2))
 
     axis.set_ylabel(r'$\langle R_{ee} \rangle$ (Å)', fontsize=20)
     axis.set_ylim(30, 42)
@@ -99,14 +120,14 @@ if __name__ == '__main__':
 
     parser.add_argument("--input_path", required=True, help="Path to the input data.")
     parser.add_argument("--output_path", required=True, help="Path to the output data.")
-    parser.add_argument("--n_independent_samples", required=False, default=1088, help="Number of samples (1088).")
+    parser.add_argument("--effective_sample_sizes_file", required=True, help="Path to the tab-delimited effective sample-size summary.")
     parser.add_argument("--sequences", required=False, default="F66 M66 V66 L66 A66 Y66 I66", help="Sequence names.")
     args = parser.parse_args()
 
     input_path = args.input_path
     output_path = args.output_path
-    n_independent_samples = int(args.n_independent_samples)
     sequences = args.sequences.split()
+    effective_sample_sizes = read_effective_sample_sizes(args.effective_sample_sizes_file)
 
     plot_avg_ree()
 
