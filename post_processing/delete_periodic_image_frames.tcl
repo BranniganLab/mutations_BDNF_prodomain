@@ -24,7 +24,7 @@ proc delete_periodic_image_frames {data_dir output_path} {
     # Convert the lines to a list of numbers
     set list_of_frames {} 
     foreach frame $frame_to_delete {
-        if {[string length $frame] > 0 && $frame < 8000} {
+        if {[string length $frame] > 0} {
             lappend list_of_frames [expr {double($frame)}]
         }
     }
