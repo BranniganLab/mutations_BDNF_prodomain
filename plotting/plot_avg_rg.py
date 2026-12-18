@@ -29,13 +29,35 @@ def read_data(sequence):
 
     return data
 
-def do_stats(data):
+
+def read_effective_sample_sizes(effective_sample_sizes_file):
+    """
+    Reads the effective sample size for each sequence.
+
+    Arguments
+        effective_sample_sizes_file : str
+            Path to the tab-delimited effective sample-size summary.
+
+    Returns
+        dict
+            Mapping of sequence names to integer effective sample sizes.
+    """
+
+    effective_sample_sizes_data = pd.read_csv(effective_sample_sizes_file, sep="\t")
+    effective_sample_sizes = effective_sample_sizes_data.set_index("sequence")["n_independent_samples"].astype(int).to_dict()
+
+    return effective_sample_sizes
+
+
+def do_stats(data, n_independent_samples):
     """
     Compute the standard error of the mean (SEM) for the given data.
     
     Arguments
         data : pandas.DataFrame
             A DataFrame containing the data.
+        n_independent_samples : int
+            Number of independent samples.
 
     Returns
         sem : float
@@ -63,12 +85,13 @@ def average_data(data):
     
     return data['data'].mean()
 
-def plot_avg_rg():
+def plot_avg_rg(effective_sample_sizes):
     """
     Plots the radius of gyration data as a bar chart.
 
-    Arguments  
-        None
+    Arguments
+        effective_sample_sizes : dict
+            Mapping of sequence names to integer effective sample sizes.
 
     Returns
         None
@@ -79,10 +102,12 @@ def plot_avg_rg():
     for sequence in sequences:
         rg_data = read_data(sequence)
         avg_rg = average_data(rg_data)
+        n_independent_samples = effective_sample_sizes[sequence]
+        standard_error = do_stats(rg_data, n_independent_samples)
 
         ax.bar(sequence, avg_rg, color='gray')
-        ax.errorbar(sequence, avg_rg, yerr=do_stats(rg_data), capsize=3, elinewidth=1, color='black')
-        print(sequence, round(avg_rg, 1), round(do_stats(rg_data), 2))
+        ax.errorbar(sequence, avg_rg, yerr=standard_error, capsize=3, elinewidth=1, color='black')
+        print(sequence, round(avg_rg, 1), round(standard_error, 2))
     
     ax.set_ylabel(r'$\langle R_{g} \rangle$ (Å)', fontsize=20)
 
@@ -180,7 +205,7 @@ def read_comparison_data(input_path, sequence):
     return data
 
 
-def plot_avg_rg_vs_deleted_frames(input_path, output_path, sequences, n_independent_samples, production_start_frame, comparison_input_path=None):
+def plot_avg_rg_vs_deleted_frames(input_path, output_path, sequences, effective_sample_sizes, production_start_frame, comparison_input_path=None):
     """
     Plots mean Rg versus the percentage of production frames with PIF contacts.
 
@@ -201,8 +226,9 @@ def plot_avg_rg_vs_deleted_frames(input_path, output_path, sequences, n_independ
             Directory for the figure and tabulated results.
         sequences : list[str]
             Sequence names to plot.
-        n_independent_samples : int
-            Number of independent samples used for SEM.
+        effective_sample_sizes : dict
+            Mapping of sequence names to integer effective sample sizes used
+            for SEM.
         production_start_frame : int
             First original production frame, included in the counts.
         comparison_input_path : pathlib.Path or None
@@ -222,6 +248,7 @@ def plot_avg_rg_vs_deleted_frames(input_path, output_path, sequences, n_independ
         production_count = retained_count + deleted_count
         deleted_percentage = 100 * deleted_count / production_count
         average_rg = average_data(rg_data)
+        n_independent_samples = effective_sample_sizes[sequence]
         sem = do_stats_for_data(rg_data, n_independent_samples)
         results.append((sequence, PERIODIC_IMAGE_CUTOFF_ANGSTROMS, retained_count, deleted_count, production_count, deleted_percentage, average_rg, sem, ORIGINAL_TRAJECTORY_EXTENSION, retained_count))
         axis.errorbar(deleted_percentage, average_rg, yerr=sem, marker='o', markersize=10, capsize=5, elinewidth=1, color=SEQUENCE_COLORS[sequence], label=sequence)
@@ -280,7 +307,7 @@ if __name__ == '__main__':
     parser.add_argument("--input_path", required=True, help="Directory containing the original Rg files and deletion lists.")
     parser.add_argument("--output_path", required=True, help="Path to the output data.")
     parser.add_argument("--comparison_input_path", type=Path, default=None, help="Directory of before-8000 PIF-removal Rg files to overlay as triangles.")
-    parser.add_argument("--n_independent_samples", required=False, default=1088, help="Number of samples (1088).")
+    parser.add_argument("--effective_sample_sizes_file", required=True, help="Path to the tab-delimited effective sample-size summary.")
     parser.add_argument("--sequences", required=False, default="F66 M66 V66 L66 A66 Y66 I66", help="Sequence names.")
     parser.add_argument("--production_start_frame", type=int, default=PRODUCTION_START_FRAME, help="First original production frame, inclusive (8000).")
 
@@ -288,9 +315,9 @@ if __name__ == '__main__':
 
     input_path = args.input_path
     output_path = args.output_path
-    n_independent_samples = int(args.n_independent_samples)
     sequences = args.sequences.split()
+    effective_sample_sizes = read_effective_sample_sizes(args.effective_sample_sizes_file)
 
-    # plot_avg_rg()
-    plot_avg_rg_vs_deleted_frames(Path(input_path), Path(output_path), sequences, n_independent_samples, args.production_start_frame, args.comparison_input_path)
+    plot_avg_rg(effective_sample_sizes)
+    plot_avg_rg_vs_deleted_frames(Path(input_path), Path(output_path), sequences, effective_sample_sizes, args.production_start_frame, args.comparison_input_path)
 
