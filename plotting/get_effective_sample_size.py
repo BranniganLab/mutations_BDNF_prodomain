@@ -224,72 +224,6 @@ def find_plateau_effective_samples(block_widths_ns, effective_samples_per_micros
     return float(plateau_effective_samples), float(plateau_start_ns), plateau_detected
 
 
-def plot_statistical_inefficiency(block_widths_ns, statistical_inefficiencies, output_file):
-    """
-    Plots statistical inefficiency versus block width.
-
-    Arguments
-        block_widths_ns : numpy.ndarray
-            Block widths in nanoseconds.
-        statistical_inefficiencies : numpy.ndarray
-            Values of 1 + 2 * tau_ac for each block width.
-        output_file : str
-            Path to the output PDF.
-
-    Returns
-        None
-    """
-
-    figure, axis = plt.subplots(figsize=(8, 6))
-    axis.plot(block_widths_ns, statistical_inefficiencies, "o-")
-    axis.set_xlabel("Block width (ns)", fontsize=18)
-    axis.set_ylabel(r"$1 + 2\tau_{ac}$ (dimensionless)", fontsize=18)
-    axis.tick_params(axis="both", labelsize=14)
-    axis.set_xlim(block_widths_ns[0], block_widths_ns[-1])
-    figure.tight_layout()
-    figure.savefig(output_file)
-    plt.close(figure)
-
-
-def plot_effective_sample_size(block_widths_ns, effective_sample_sizes, plateau_effective_sample_size, output_file):
-    """
-    Plots total effective sample size versus block width.
-
-    The supplied plateau estimate is shown as a red dotted horizontal line.
-    The line is also drawn when the estimate comes from the fallback region.
-
-    Arguments
-        block_widths_ns : numpy.ndarray
-            Block widths in nanoseconds.
-        effective_sample_sizes : numpy.ndarray
-            Total effective sample sizes for each block width.
-        plateau_effective_sample_size : float
-            Total effective sample size estimated from the plateau.
-        output_file : str
-            Path to the output PDF.
-
-    Returns
-        None
-    """
-
-    figure, axis = plt.subplots(figsize=(8, 6))
-    axis.plot(block_widths_ns, effective_sample_sizes, "o-")
-    axis.axhline(
-        plateau_effective_sample_size,
-        color="red",
-        linestyle=":",
-        label=f"Plateau n = {plateau_effective_sample_size:.0f}",
-    )
-    axis.set_xlabel("Block width (ns)", fontsize=18)
-    axis.set_ylabel("Effective sample size", fontsize=18)
-    axis.tick_params(axis="both", labelsize=14)
-    axis.set_xlim(block_widths_ns[0], block_widths_ns[-1])
-    axis.legend()
-    figure.tight_layout()
-    figure.savefig(output_file)
-    plt.close(figure)
-
-
 def plot_all_sequences_statistical_inefficiency(sequence_results, output_file):
     """
     Plots statistical inefficiency for all sequences on one figure.
@@ -374,6 +308,37 @@ def plot_all_sequences_effective_sample_size(sequence_results, output_file):
     plt.close(figure)
 
 
+def write_effective_sample_size_summary(sequence_results, output_file):
+    """
+    Writes one effective sample-size record for each analyzed sequence.
+
+    The tab-delimited file is intended to be read by downstream analyses. The
+    integer effective sample size is provided for scaling discrete counts.
+
+    Arguments
+        sequence_results : dict
+            Mapping of sequence names to their calculated effective sample
+            rates, plateau values, trajectory durations and plateau status.
+        output_file : str
+            Path to the tab-delimited output file.
+
+    Returns
+        None
+    """
+
+    summary_rows = []
+    for sequence, results in sequence_results.items():
+        effective_sample_size = results["plateau_effective_samples"] * results["trajectory_time_microseconds"]
+        summary_rows.append({
+            "sequence": sequence,
+            "n_independent_samples": int(np.rint(effective_sample_size)),
+            "trajectory_time_microseconds": results["trajectory_time_microseconds"],
+        })
+
+    summary_data = pd.DataFrame(summary_rows)
+    summary_data.to_csv(output_file, sep="\t", index=False, float_format="%.10g")
+
+
 def calculate_sequence_results(args, sequence):
     """
     Calculates autocorrelation-based statistics for one sequence.
@@ -431,11 +396,10 @@ def calculate_sequence_results(args, sequence):
 
 def main(args):
     """
-    Calculates Rg sampling statistics and generates individual and combined plots.
+    Calculates Rg sampling statistics, writes a reusable summary table, and
+    generates plots containing all requested sequences.
 
-    Individual plots and printed diagnostics describe args.sequence. Combined
-    plots include all requested sequences and are written when more than one
-    sequence is analyzed. The output directory must already exist.
+    The output directory must already exist.
 
     Arguments
         args : argparse.Namespace
@@ -445,69 +409,35 @@ def main(args):
         None
 
     Output files
-        statistical_inefficiency_<sequence>.pdf
-            Statistical inefficiency versus block width.
-        effective_sample_size_<sequence>.pdf
-            Total effective sample size versus block width, including
-            the automatically estimated plateau as a red dotted line.
         statistical_inefficiency_all_sequences.pdf
             Statistical inefficiency curves for all analyzed sequences.
         effective_sample_size_all_sequences.pdf
             Total effective sample size curves with total n values in the legend.
+        effective_sample_sizes.txt
+            Tab-delimited effective sample-size summary with one row per sequence.
     """
 
     sequence_results = {
         sequence: calculate_sequence_results(args, sequence)
         for sequence in args.sequences
     }
-    results = sequence_results[args.sequence]
-    block_widths_ns = results["block_widths_ns"]
-    block_sizes = results["block_sizes"]
-    statistical_inefficiencies = results["statistical_inefficiencies"]
-    effective_samples_per_microsecond = results["effective_samples_per_microsecond"]
-    plateau_effective_samples = results["plateau_effective_samples"]
-    plateau_start_ns = results["plateau_start_ns"]
-    plateau_detected = results["plateau_detected"]
-    trajectory_time_microseconds = results["trajectory_time_microseconds"]
-    plateau_effective_sample_size = plateau_effective_samples * trajectory_time_microseconds
-    statistical_inefficiency_output_file = f"{args.output_path}/statistical_inefficiency_{args.sequence}.pdf"
-    effective_samples_output_file = f"{args.output_path}/effective_sample_size_{args.sequence}.pdf"
-    effective_sample_sizes = effective_samples_per_microsecond * trajectory_time_microseconds
-
-    plot_statistical_inefficiency(
-        block_widths_ns,
-        statistical_inefficiencies,
-        statistical_inefficiency_output_file,
+    effective_sample_sizes_output_file = args.effective_sample_sizes_output_file
+    write_effective_sample_size_summary(
+        sequence_results,
+        effective_sample_sizes_output_file,
     )
-    plot_effective_sample_size(
-        block_widths_ns,
-        effective_sample_sizes,
-        plateau_effective_sample_size,
-        effective_samples_output_file,
+    print(f"Effective sample-size summary: {effective_sample_sizes_output_file}")
+
+    all_statistical_inefficiency_output_file = f"{args.output_path}/statistical_inefficiency_all_sequences.pdf"
+    all_effective_samples_output_file = f"{args.output_path}/effective_sample_size_all_sequences.pdf"
+    plot_all_sequences_statistical_inefficiency(
+        sequence_results,
+        all_statistical_inefficiency_output_file,
     )
-
-    print(f"Block widths (ns): {block_widths_ns.tolist()}")
-    print(f"Block sizes (frames): {block_sizes.tolist()}")
-    print(f"Statistical inefficiencies: {statistical_inefficiencies.tolist()}")
-    print(f"Effective samples per μs: {effective_samples_per_microsecond.tolist()}")
-    print(f"Automatically selected plateau start (ns): {plateau_start_ns:.6g}")
-    print(f"Stable plateau detected: {plateau_detected}")
-    print(f"Plateau relative tolerance: {args.plateau_relative_tolerance:.6g}")
-    print(f"Plateau effective samples per μs: {plateau_effective_samples:.0f}")
-    print(f"Trajectory duration (μs): {trajectory_time_microseconds:.6g}")
-    print(f"Plateau effective sample size: {plateau_effective_sample_size:.0f}")
-
-    if len(sequence_results) > 1:
-        all_statistical_inefficiency_output_file = f"{args.output_path}/statistical_inefficiency_all_sequences.pdf"
-        all_effective_samples_output_file = f"{args.output_path}/effective_sample_size_all_sequences.pdf"
-        plot_all_sequences_statistical_inefficiency(
-            sequence_results,
-            all_statistical_inefficiency_output_file,
-        )
-        plot_all_sequences_effective_sample_size(
-            sequence_results,
-            all_effective_samples_output_file,
-        )
+    plot_all_sequences_effective_sample_size(
+        sequence_results,
+        all_effective_samples_output_file,
+    )
 
 
 if __name__ == "__main__":
@@ -532,7 +462,7 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser(description="Calculate effective sample rates from Rg autocorrelation.")
     parser.add_argument("--input_path", required=True, help="Path to the input data.")
     parser.add_argument("--output_path", required=True, help="Path to the output data.")
-    parser.add_argument("--sequence", default="F66", help="Sequence name.")
+    parser.add_argument("--effective_sample_sizes_output_file", required=False, default=None, help="Path to the tab-delimited effective sample-size summary.")
     parser.add_argument("--sequences", required=False, default="V66 M66 F66 A66 Y66 L66 I66", help="Sequence names.")
     parser.add_argument("--minimum_block_width_ns", type=float, default=MINIMUM_BLOCK_WIDTH_NS, help="Minimum block width in nanoseconds.")
     parser.add_argument("--maximum_block_width_ns", type=float, default=MAXIMUM_BLOCK_WIDTH_NS, help="Maximum block width in nanoseconds.")
@@ -543,8 +473,8 @@ if __name__ == "__main__":
     parser.add_argument("--minimum_plateau_points", type=int, default=MINIMUM_PLATEAU_POINTS, help="Minimum number of points required in the automatically detected plateau.")
     args = parser.parse_args()
     args.sequences = args.sequences.split()
-    if args.sequence not in args.sequences:
-        args.sequences.insert(0, args.sequence)
+    if args.effective_sample_sizes_output_file is None:
+        args.effective_sample_sizes_output_file = f"{args.output_path}/effective_sample_sizes.txt"
     main(args)
 
 # V66 M66 F66 A66 Y66 L66 I66
