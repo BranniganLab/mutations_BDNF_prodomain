@@ -1,11 +1,11 @@
-proc delete_equilibration_frames {equil_time processed_dir} {
+proc delete_equilibration_frames {equil_time output_path} {
 
 	#	Deletes the frames that correspond to the equilibration run in a trajectory
 	#	This proc should be performed AFTER removing periodic image (mindist) frames 
 	#	
 	#	Arguments:
 	#		equil_time (int): Time of equilibration converted to frame (ie 800ns = 8,000 frames)
-    #       processed_dir (str): Directory that contains the processed trajectories
+    #       output_path (str): Full path of the output GRO trajectory
     # 
     #   Returns:
     #       None
@@ -18,8 +18,6 @@ proc delete_equilibration_frames {equil_time processed_dir} {
     }
 
 	# Write output
-    set structureName [molinfo top get name] 
-    set seq [string index $structureName 0] 
-    animate write gro "${processed_dir}/${seq}66_wrapped_centered_PIF_equil_del.gro" beg 0 end -1 top
+    animate write gro $output_path beg 0 end -1 top
  
 }
