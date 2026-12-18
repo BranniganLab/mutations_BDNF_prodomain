@@ -38,7 +38,7 @@ def get_significance_stars(p_value):
 
     return stars
 
-def plot_grouped_odds_ratios(replica_paths, sequences, output_file_path, n_independent_samples, y_maximum):
+def plot_grouped_odds_ratios(replica_paths, sequences, output_file_path, effective_sample_sizes, y_maximum):
     """
     Plots grouped odds-ratio bars for all sequences and replicas.
 
@@ -49,8 +49,8 @@ def plot_grouped_odds_ratios(replica_paths, sequences, output_file_path, n_indep
             The sequences to plot.
         output_file_path : pathlib.Path
             The output figure path.
-        n_independent_samples : int
-            The number of independent samples.
+        effective_sample_sizes : list of dict
+            Effective sample sizes keyed by sequence for each replica.
         y_maximum : float
             The maximum y-axis value.
 
@@ -73,7 +73,7 @@ def plot_grouped_odds_ratios(replica_paths, sequences, output_file_path, n_indep
 
             odds_ratio_plot.input_path = str(data_path)
             odds_ratio_plot.association = data_association
-            odds_ratio_plot.n_independent_samples = n_independent_samples
+            replica_sample_sizes = effective_sample_sizes[replica_index]
 
             for sequence in sequences:
                 data = odds_ratio_plot.read_OR_file(sequence)
@@ -81,8 +81,9 @@ def plot_grouped_odds_ratios(replica_paths, sequences, output_file_path, n_indep
                 state_b = data.iloc[0, 2]
                 state_c = data.iloc[0, 3]
                 state_d = data.iloc[0, 4]
-                odds_ratio, p_value = odds_ratio_plot.compute_fisher_exact(state_a, state_b, state_c, state_d)
-                ci_lower, ci_upper = odds_ratio_plot.calc_confidence_intervals(odds_ratio, state_a, state_b, state_c, state_d)
+                n_independent_samples = replica_sample_sizes[sequence]
+                odds_ratio, p_value = odds_ratio_plot.compute_fisher_exact(state_a, state_b, state_c, state_d, n_independent_samples)
+                ci_lower, ci_upper = odds_ratio_plot.calc_confidence_intervals(odds_ratio, state_a, state_b, state_c, state_d, n_independent_samples)
                 odds_ratios.append(odds_ratio)
                 ci_lowers.append(ci_lower)
                 ci_uppers.append(ci_upper)
@@ -133,8 +134,8 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser(description="Plot grouped odds ratios for all sequences and two replicas.")
     parser.add_argument("--input_path", required=True, help="Path to the data directory containing replica_0 and replica_9.")
     parser.add_argument("--parameter_path", default="Lmin4_Hstar0.37_original_params/cutoff_5.5A_original_params", help="Shared parameter subdirectory below each replica directory.")
+    parser.add_argument("--figure_root", required=True, help="Root directory containing the replica figure directories and effective sample-size files.")
     parser.add_argument("--output_path", required=True, help="Directory for the output PDF.")
-    parser.add_argument("--n_independent_samples", type=int, default=1088, help="Number of independent samples.")
     parser.add_argument("--sequences", default="F66 M66 V66 L66 A66 Y66 I66", help="Space-separated sequence names.")
     parser.add_argument("--y_maximum", type=float, default=10, help="Maximum y-axis value (10).")
 
@@ -154,7 +155,9 @@ if __name__ == "__main__":
     SEQUENCES = args.sequences.split()
     OUTPUT_FILENAME = "odds_ratios_replicas_0_9.pdf"
     OUTPUT_PATH = Path(args.output_path) / OUTPUT_FILENAME
-    N_INDEPENDENT_SAMPLES = args.n_independent_samples
+    FIGURE_PATHS = [Path(args.figure_root) / f"replica_{replica}" / args.parameter_path for replica in [0, 9]]
+    EFFECTIVE_SAMPLE_SIZE_FILES = [figure_path / "effective_sample_sizes.txt" for figure_path in FIGURE_PATHS]
+    EFFECTIVE_SAMPLE_SIZES = [odds_ratio_plot.read_effective_sample_sizes(path) for path in EFFECTIVE_SAMPLE_SIZE_FILES]
     Y_MAXIMUM = args.y_maximum
 
-    plot_grouped_odds_ratios(REPLICA_PATHS, SEQUENCES, OUTPUT_PATH, N_INDEPENDENT_SAMPLES, Y_MAXIMUM)
+    plot_grouped_odds_ratios(REPLICA_PATHS, SEQUENCES, OUTPUT_PATH, EFFECTIVE_SAMPLE_SIZES, Y_MAXIMUM)
