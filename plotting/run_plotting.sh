@@ -4,22 +4,16 @@ set -e
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 cd "$SCRIPT_DIR"
 
-ROOT_DIR="$(dirname "$SCRIPT_DIR")"
+source "$SCRIPT_DIR/../workflow_config.sh"
 
-REPLICA="0"
-TRAJ_DIR="$ROOT_DIR/trajectories/replica_$REPLICA/raw"
-INPUT_DIR="$ROOT_DIR/data/replica_$REPLICA/Lmin4_Hstar0.37_original_params/cutoff_5.5A_original_params"
-FIGURE_DIR="$ROOT_DIR/figures/replica_$REPLICA/Lmin4_Hstar0.37_original_params/cutoff_5.5A_original_params"
-
-# These must match the parameters used by run_analysis.sh.
-L_MIN=4 #4 5
-H_STAR=0.37 #0.33, 0.40, 0.37
-
-BLOB_INDICES_FILE="$INPUT_DIR/blob_indices_Lmin${L_MIN}_Hstar${H_STAR}.txt"
+TRAJ_DIR="$TRAJECTORY_ROOT/replica_$MAIN_REPLICA/raw"
+INPUT_DIR="$DATA_ROOT/replica_$MAIN_REPLICA/$MAIN_PARAMETER_PATH"
+FIGURE_DIR="$FIGURE_ROOT/replica_$MAIN_REPLICA/$MAIN_PARAMETER_PATH"
+BLOB_INDICES_FILE="$INPUT_DIR/blob_indices_Lmin${MAIN_L_MIN}_Hstar${MAIN_H_STAR}.txt"
 
 if [[ ! -f "$BLOB_INDICES_FILE" ]]; then
 	echo "ERROR: Blob-index file not found: $BLOB_INDICES_FILE"
-	echo "Run analysis first for the selected L_MIN/H_STAR parameters."
+	echo "Run analysis first for the main blobulation parameters in workflow_config.sh."
 	exit 1
 fi
 
@@ -38,53 +32,46 @@ mkdir -p "$FIGURE_DIR"
 # # Plots the radius of gyration over time for each sequence  
 # python3 plot_rg_over_time.py \
 # 	--input_path "$INPUT_DIR" \
-# 	--output_path "$FIGURE_DIR" 	
+# 	--output_path "$FIGURE_DIR" 
 
-# # Plots the cumulative average radius of gyration over time for all sequences
-# python3 plot_cumulative_average_rg.py \
-# 	--input_path "$INPUT_DIR" \
-# 	--output_path "$FIGURE_DIR"  	
-
-# Plots the SEM of Rg vs the block size and estimates the blocking effective sample size
-python3 get_effective_sample_size.py \
+# Plots the average end-to-end distance for each sequence
+python3 plot_avg_ree.py \
 	--input_path "$INPUT_DIR" \
-	--output_path "$FIGURE_DIR" \
-	--plateau_block_size 500
+	--output_path "$FIGURE_DIR"
 
-# Compares odds ratios using the original and blocking effective sample sizes
-python3 plot_odds_ratios_blocking_comparison.py \
+# Plots the cumulative average radius of gyration over time for all sequences
+python3 plot_cumulative_average_rg.py \
 	--input_path "$INPUT_DIR" \
-	--output_path "$FIGURE_DIR" \
-	--effective_sample_size_file "$FIGURE_DIR/effective_sample_size_M66.txt"
+	--output_path "$FIGURE_DIR"  	
 
-# # Plots the cumulatiave average of Variant-Mediator contacts for the M66 sequence  
+# # Plot the cumulatiave average of Variant-Mediator contacts for the M66 sequence  
 # python3 plot_cumulative_average_blob_contact.py \
 # 	--input_path "$INPUT_DIR" \
 # 	--output_path "$FIGURE_DIR" \
 #  	--variant_blob_index_no_s_blobs "$VARIANT_BLOB_INDEX_NO_SBLOBS" \
 #  	--mediator_blob_index_no_s_blobs "$MEDIATOR_BLOB_INDEX_NO_SBLOBS" 
 
-# # Plots the average radius of gyration for each sequence on a bar plot  
+# # Plot the average radius of gyration for each sequence on a bar plot  
 # python3 plot_avg_rg.py \
 # 	--input_path "$INPUT_DIR" \
 # 	--output_path "$FIGURE_DIR" 							
 
-# # Simulates the SAHP and plots the blob-blob contacts
+# # Simulate the SAHP and plot the blob-blob contacts
 # python3 SAHP_polymer.py \
 # 	--input_path "$INPUT_DIR" \
 # 	--output_path "$FIGURE_DIR"
 
-# # Plots the differences of blob-blob contacts for A66 versus the SAHP  
+# # Plot the differences of blob-blob contacts for A66 versus the SAHP  
 # python3 protein_vs_SAHP.py \
 # 	--input_path "$INPUT_DIR" \
 # 	--output_path "$FIGURE_DIR" 						
 
-# # Plots the differences of blob-blob contacts for all sequences versus A66  
+# # Plot the differences of blob-blob contacts for all sequences versus A66  
 # python3 plot_blob_contacts_vs_A66.py \
 # 	--input_path "$INPUT_DIR" \
 # 	--output_path "$FIGURE_DIR" 			
 
-# # Plots radius of gyration vs Ree and N-C contacts  
+# # Plot radius of gyration vs Ree and N-C contacts  
 # python3 plot_rg_vs_termini_correlation.py \
 # 	--input_path "$INPUT_DIR" \
 # 	--output_path "$FIGURE_DIR" \
@@ -214,10 +201,57 @@ python3 plot_odds_ratios_blocking_comparison.py \
 # 	--input_path "$INPUT_DIR" \
 # 	--output_path "$FIGURE_DIR"
 
-# # Plot blob-blob contacts  
+### SUPPLEMENTARY FIGURES
+
+# # python3 plot_all_residue_contacts.py \
+# 	--state "total_ensemble" \
+# 	--res_type "ca" \
+# 	--input_path "$INPUT_DIR" \
+# 	--output_path "$FIGURE_DIR"	
+
+# # python3 plot_all_residue_contacts.py \
+# 	--state "total_ensemble" \
+# 	--res_type "bb" \
+# 	--input_path "$INPUT_DIR" \
+# 	--output_path "$FIGURE_DIR"	
+
+# # python3 plot_all_residue_contacts.py \
+# 	--state "total_ensemble" \
+# 	--res_type "sc" \
+# 	--input_path "$INPUT_DIR" \
+# 	--output_path "$FIGURE_DIR"	
+
+# # Plot all blob-blob contacts  
 # python3 plot_blob_contacts_one_fig.py \
 # 	--input_path "$INPUT_DIR" \
 # 	--output_path "$FIGURE_DIR" 	
+
+# Plot statistical inefficiency and effective sample size from Rg autocorrelation
+python3 get_effective_sample_size.py \
+	--input_path "$INPUT_DIR" \
+	--output_path "$FIGURE_DIR" 
+
+# # Compare odds ratios using the original and blocking effective sample sizes
+# python3 plot_odds_ratios_blocking_comparison.py \
+# 	--input_path "$INPUT_DIR" \
+# 	--output_path "$FIGURE_DIR" \
+# 	--effective_sample_size_file "$FIGURE_DIR/effective_sample_size_M66.txt"
+
+# Compare odds ratios between replica 0 and replica 9
+python3 plot_odds_ratios_vs_replicas.py \
+	--input_path "$DATA_ROOT" \
+	--parameter_path "$MAIN_PARAMETER_PATH" \
+	--output_path "$FIGURE_DIR"
+
+# Plot odds ratios and p-values across blob-contact distance cutoffs
+python3 plot_odds_ratios_and_pvalues_vs_cutoffs.py \
+	--input_path "$DATA_ROOT/replica_$MAIN_REPLICA" \
+	--output_path "$FIGURE_DIR"
+
+# Plot odds ratios and p-values across Lmin and Hstar parameter sets
+python3 plot_odds_ratios_and_pvalues_vs_lmin_hstar.py \
+	--input_path "$DATA_ROOT/replica_$MAIN_REPLICA" \
+	--output_path "$FIGURE_DIR"
 
 # # Plot secondary structure for V-M M-N contact state, raw_traj_path is need for .tpr file
 # python3 calc_secondary_structure.py \
@@ -241,23 +275,5 @@ python3 plot_odds_ratios_blocking_comparison.py \
 # 	--x-range 105 111 \
 # 	--y-range 31 38 \
 # 	--res_type "bb" \
-# 	--input_path "$INPUT_DIR" \
-# 	--output_path "$FIGURE_DIR"	
-
-# python3 plot_all_residue_contacts.py \
-# 	--state "total_ensemble" \
-# 	--res_type "ca" \
-# 	--input_path "$INPUT_DIR" \
-# 	--output_path "$FIGURE_DIR"	
-
-# python3 plot_all_residue_contacts.py \
-# 	--state "total_ensemble" \
-# 	--res_type "bb" \
-# 	--input_path "$INPUT_DIR" \
-# 	--output_path "$FIGURE_DIR"	
-
-# python3 plot_all_residue_contacts.py \
-# 	--state "total_ensemble" \
-# 	--res_type "sc" \
 # 	--input_path "$INPUT_DIR" \
 # 	--output_path "$FIGURE_DIR"	
