@@ -4,54 +4,60 @@ set -e
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 cd "$SCRIPT_DIR"
 
-ROOT_DIR="$(dirname "$SCRIPT_DIR")"
+source "$SCRIPT_DIR/../workflow_config.sh"
 
-REPLICA="0" #1, 9
+for replica in $REPLICAS; do
+  TRAJ_DIR="$TRAJECTORY_ROOT/replica_$replica/raw"
+  PROCESSED_TRAJ_DIR="$TRAJECTORY_ROOT/replica_$replica/post_processed"
 
-TRAJ_DIR="$ROOT_DIR/trajectories/replica_$REPLICA/raw"
-PROCESSED_TRAJ_DIR="$ROOT_DIR/trajectories/replica_$REPLICA/post_processed"
-DATA_DIR="$ROOT_DIR/data/replica_$REPLICA"
-BLOBULATOR_DIR="${BLOBULATOR_DIR:-$ROOT_DIR/../blobulator}"
-BLOB_GUI_DIR="$BLOBULATOR_DIR/VMD_scripts"
+  for blobulation_parameters in "${BLOBULATION_PARAMETERS[@]}"; do
+    read -r l_min h_star <<< "$blobulation_parameters"
 
-SEQUENCES="${SEQUENCES:-V66 F66 M66 L66 A66 Y66 I66}"
-REF_SEQ="V66"
+    # Replica 9 uses only the main analysis parameters.
+    if [[ "$replica" != "$MAIN_REPLICA" && "$blobulation_parameters" != "$MAIN_BLOBULATION_PARAMETERS" ]]; then
+      continue
+    fi
 
-#Blobulation parameters
-L_MIN=4 #3 4 5
-H_STAR=0.37 #0.33, 0.40, 0.37
-HYDROPHOBICITY_SCALE="Kyte-Doolittle"
+    blob_contact_cutoffs=("$MAIN_CUTOFF")
+    if [[ "$replica" == "$MAIN_REPLICA" && "$blobulation_parameters" == "$MAIN_BLOBULATION_PARAMETERS" ]]; then
+      blob_contact_cutoffs=("${BLOB_CONTACT_CUTOFFS[@]}")
+    fi
 
-MUTATION_RESIDUE=66
-MEDIATOR_RESIDUE=95
+    for blob_contact_cutoff in "${blob_contact_cutoffs[@]}"; do
+      if [[ "$blobulation_parameters" == "$MAIN_BLOBULATION_PARAMETERS" ]]; then
+        data_dir="$DATA_ROOT/replica_$replica/${MAIN_PARAMETER_DIR}/cutoff_${blob_contact_cutoff}A"
+        if [[ "$blob_contact_cutoff" == "$MAIN_CUTOFF" ]]; then
+          data_dir="$DATA_ROOT/replica_$replica/$MAIN_PARAMETER_PATH"
+        fi
+      else
+        data_dir="$DATA_ROOT/replica_$replica/Lmin${l_min}_Hstar${h_star}"
+      fi
 
-STATE1="VM_MN"
-STATE2="MN_NC"
-STATE3="VM_NC"
+      mkdir -p "$data_dir"
 
-BLOB_CONTACT_CUTOFF=5.5 #5, 6 in Angstroms
-RESIDUE_CONTACT_CUTOFF=6 #in Angstroms
-
-for SEQ in $SEQUENCES; do
-  vmd -dispdev none \
-      -e run_analysis.tcl \
-      -eofexit \
-      -args \
-      "$TRAJ_DIR/${SEQ}/${SEQ}.gro" \
-      "$PROCESSED_TRAJ_DIR/${SEQ}_wrapped_centered_PIF_del.xtc" \
-      "$PROCESSED_TRAJ_DIR/${SEQ}_wrapped_centered_PIF_equil_del.xtc" \
-      "$DATA_DIR" \
-      "$BLOB_GUI_DIR" \
-      "$L_MIN" \
-      "$H_STAR" \
-      "$HYDROPHOBICITY_SCALE" \
-      "$MUTATION_RESIDUE" \
-      "$MEDIATOR_RESIDUE" \
-      "$BLOB_CONTACT_CUTOFF" \
-      "$STATE1" \
-      "$STATE2" \
-      "$STATE3" \
-      "$RESIDUE_CONTACT_CUTOFF" \
-      "$SEQ" \
-      "$REF_SEQ"
+      for SEQ in $SEQUENCES; do
+        vmd -dispdev none \
+            -e run_analysis.tcl \
+            -eofexit \
+            -args \
+            "$TRAJ_DIR/${SEQ}/${SEQ}.gro" \
+            "$PROCESSED_TRAJ_DIR/${SEQ}_wrapped_centered_PIF_del.xtc" \
+            "$PROCESSED_TRAJ_DIR/${SEQ}_wrapped_centered_PIF_equil_del.xtc" \
+            "$data_dir" \
+            "$BLOB_GUI_DIR" \
+            "$l_min" \
+            "$h_star" \
+            "$HYDROPHOBICITY_SCALE" \
+            "$MUTATION_RESIDUE" \
+            "$MEDIATOR_RESIDUE" \
+            "$blob_contact_cutoff" \
+            "$STATE1" \
+            "$STATE2" \
+            "$STATE3" \
+            "$RESIDUE_CONTACT_CUTOFF" \
+            "$SEQ" \
+            "$REF_SEQ"
+      done
+    done
+  done
 done
