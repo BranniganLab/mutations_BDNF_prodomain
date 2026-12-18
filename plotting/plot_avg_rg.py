@@ -184,7 +184,113 @@ def do_stats_for_data(data, n_independent_samples):
 
     return float(sem)
 
-DISTANCES = [18, 20, 22]
+def get_deleted_production_frames(input_path, distance, sequence, production_start_frame):
+    """
+    Counts unique deleted production frames using original trajectory indices.
+
+    Arguments
+        input_path : pathlib.Path
+            Directory containing the max_dist directories.
+        distance : int
+            Periodic-image distance cutoff in Angstroms.
+        sequence : str
+            Sequence name.
+        production_start_frame : int
+            First original trajectory frame included in production (inclusive).
+
+    Returns
+        int
+            Number of deleted frames at or after the production start frame.
+    """
+
+    data_directory = input_path / f"max_dist_{distance}A"
+    deletion_file = data_directory / f"{sequence}_mindist_frames_to_delete.txt"
+    with deletion_file.open() as frame_file:
+        deleted_frames = np.array([int(line.strip()) for line in frame_file if line.strip()], dtype=int)
+    deleted_production_frames = np.unique(deleted_frames[deleted_frames >= production_start_frame])
+
+    return len(deleted_production_frames)
+
+
+def plot_avg_rg_vs_deleted_frames(input_path, output_path, distances, sequences, n_independent_samples, production_start_frame):
+    """
+    Plots mean Rg versus the percentage of production frames removed for PIFs.
+
+    Counts retained frames from the Rg file and deleted production frames from
+    the deletion list. The percentage is 100 * deleted / (retained + deleted).
+    Mean Rg and SEM use the existing PIF- and equilibration-filtered Rg files.
+
+    Arguments
+        input_path : pathlib.Path
+            Directory containing the max_dist directories.
+        output_path : pathlib.Path
+            Directory for the figure and tabulated results.
+        distances : list[int]
+            Periodic-image distance cutoffs in Angstroms.
+        sequences : list[str]
+            Sequence names to plot.
+        n_independent_samples : int
+            Number of independent samples used for SEM.
+        production_start_frame : int
+            First original production frame, included in the counts.
+
+    Returns
+        None
+    """
+
+    figure, axis = plt.subplots(figsize=(8, 6))
+    results = []
+    for sequence in sequences:
+        deleted_percentages = []
+        average_rg_values = []
+        sem_values = []
+        for distance in distances:
+            deleted_count = get_deleted_production_frames(input_path, distance, sequence, production_start_frame)
+            rg_data = read_distance_data(input_path, distance, sequence)
+            retained_count = len(rg_data)
+            production_count = retained_count + deleted_count
+            deleted_percentage = 100 * deleted_count / production_count
+            average_rg = average_data(rg_data)
+            sem = do_stats_for_data(rg_data, n_independent_samples)
+            deleted_percentages.append(deleted_percentage)
+            average_rg_values.append(average_rg)
+            sem_values.append(sem)
+            results.append((sequence, distance, retained_count, deleted_count, production_count, deleted_percentage, average_rg, sem))
+
+        axis.errorbar(deleted_percentages, average_rg_values, yerr=sem_values, marker='o', markersize=10, capsize=5, elinewidth=1, color=SEQUENCE_COLORS[sequence], label=sequence)
+
+    axis.set_xlabel('Production frames removed (%)', fontsize=20)
+    axis.set_xticks(DELETED_PERCENT_TICKS)
+    axis.set_xticklabels([f'{tick:.1f}' for tick in DELETED_PERCENT_TICKS])
+    axis.set_ylabel(r'$\langle R_{g} \rangle$ (Å)', fontsize=20)
+    axis.set_ylim(17.7, 19.4)
+    axis.tick_params(axis='both', labelsize=18)
+    axis.legend(frameon=False, fontsize=15)
+    output_path.mkdir(parents=True, exist_ok=True)
+    figure.tight_layout()
+    figure_path = output_path / DELETED_FRAMES_FIGURE_FILENAME
+    figure.savefig(figure_path)
+    plt.close(figure)
+    results_path = output_path / DELETED_FRAMES_TABLE_FILENAME
+    results_table = pd.DataFrame(results, columns=DELETED_FRAMES_TABLE_COLUMNS)
+    results_table.to_csv(results_path, sep='\t', index=False)
+
+
+DISTANCES = [20]
+DELETED_PERCENT_TICKS = [0.4, 0.5, 0.6, 0.7, 0.8, 0.9, 1.0, 1.1, 1.2]
+PRODUCTION_START_FRAME = 8000
+DELETED_FRAMES_FIGURE_FILENAME = 'avg_rg_vs_deleted_production_frames.pdf'
+DELETED_FRAMES_TABLE_FILENAME = 'avg_rg_vs_deleted_production_frames.txt'
+DELETED_FRAMES_TABLE_COLUMNS = ['Sequence', 'Cutoff_A', 'Retained_Rg_frames', 'Deleted_production_frames', 'Retained_plus_deleted_frames', 'Deleted_percent', 'Mean_Rg_A', 'SEM_A']
+SEQUENCE_COLORS = {
+    'F66': 'gray',
+    'M66': 'deepskyblue',
+    'V66': 'tomato',
+    'L66': 'darkcyan',
+    'A66': 'orchid',
+    'Y66': 'limegreen',
+    'I66': 'darkviolet',
+}
 
 if __name__ == '__main__':
 
@@ -194,7 +300,8 @@ if __name__ == '__main__':
     parser.add_argument("--output_path", required=True, help="Path to the output data.")
     parser.add_argument("--n_independent_samples", required=False, default=1088, help="Number of samples (1088).")
     parser.add_argument("--sequences", required=False, default="F66 M66 V66 L66 A66 Y66 I66", help="Sequence names.")
-    parser.add_argument("--distances", nargs="+", type=int, default=DISTANCES, help="Distance cutoffs in Angstroms for the grouped plot.")
+    parser.add_argument("--distances", nargs="+", type=int, default=DISTANCES, help="Periodic-image distance cutoffs in Angstroms (default: 20).")
+    parser.add_argument("--production_start_frame", type=int, default=PRODUCTION_START_FRAME, help="First original production frame, inclusive (8000).")
 
     args = parser.parse_args()
 
@@ -204,5 +311,5 @@ if __name__ == '__main__':
     sequences = args.sequences.split()
 
     # plot_avg_rg()
-    plot_grouped_avg_rg(Path(input_path), Path(output_path), args.distances, sequences, n_independent_samples)
+    plot_avg_rg_vs_deleted_frames(Path(input_path), Path(output_path), args.distances, sequences, n_independent_samples, args.production_start_frame)
 
