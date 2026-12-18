@@ -4,7 +4,7 @@ import argparse
 
 def mindist():
     """
-    Calculates minimum distance of two atoms in the trajectory. This function is useful when determining if the protein is interacting with itself in the periodic image.
+    Calculates the minimum distance between the protein and its periodic images using GROMACS.
 
     Arguments:
         None
@@ -13,7 +13,11 @@ def mindist():
         None
     """
 
-    subprocess.run(f"echo 1 > pro ; gmx mindist -f {input_traj_path}/{seq}_wrapped_centered.xtc -s {raw_traj_path}/{seq}/{seq}.tpr -xvg none -od {seq}_mindist.xvg -pi < pro", shell=True, cwd=output_data_path, check=True)
+    input_trajectory = f"{input_traj_path}/{seq}_wrapped_centered.xtc"
+    topology = f"{raw_traj_path}/{seq}/{seq}.tpr"
+    output_mindist = f"{seq}_mindist.xvg"
+    command = ["gmx", "mindist", "-f", input_trajectory, "-s", topology, "-xvg", "none", "-od", output_mindist, "-pi"]
+    subprocess.run(command, input="1\n", text=True, cwd=output_data_path, check=True)
 
 def write_periodic_image_frames_to_list():
     """
@@ -29,7 +33,7 @@ def write_periodic_image_frames_to_list():
             List of time frames that contain periodic images which should be deleted.
     """
 
-    mindist_file = pd.read_csv(f"{output_data_path}/{seq}_mindist.xvg", sep="\t\t|\t+|\s+", index_col=False, names=['time_frame', 'mindist'], engine='python', usecols=[0,2]) #load 0th and 2nd column of mindist.xvg
+    mindist_file = pd.read_csv(f"{output_data_path}/{seq}_mindist.xvg", sep=r"\s+", index_col=False, names=['time_frame', 'mindist'], engine='python', usecols=[0,2]) #load 0th and 2nd column of mindist.xvg
     list_of_time_frames_to_delete =[]
 
     for mindist_value, time_frame in zip(mindist_file['mindist'], mindist_file['time_frame']):
@@ -59,13 +63,13 @@ def write_to_text_file(list_of_time_frames_to_delete):
 
 if __name__=="__main__":
 
-    parser = argparse.ArgumentParser(description="Calculates the minimum distance between two atoms in the trajectory and determines if the protein is interacting with itself in the periodic image by a cutoff distance.")
+    parser = argparse.ArgumentParser(description="Calculates the minimum protein-to-periodic-image distance and identifies frames below the distance cutoff.")
 
     parser.add_argument("--raw_traj_path", required=True, help="Path to the input data.") 
     parser.add_argument("--input_traj_path", required=True, help="Path to the input data.") 
     parser.add_argument("--output_data_path", required=True, help="Path to the output data.")
     parser.add_argument("--sequences", required=False, default="F66 M66 V66 L66 A66 Y66 I66", help="Sequence names.")
-    parser.add_argument("--max_distance", required=False, default=2, help="Maximum distance between two atoms in nm.")
+    parser.add_argument("--max_distance", required=False, default=2, help="Protein-to-periodic-image distance cutoff in nm.")
     parser.add_argument("--ps_per_frame", required=False, default=100.0, help="Time in picoseconds per frame.")
 
     args = parser.parse_args()
