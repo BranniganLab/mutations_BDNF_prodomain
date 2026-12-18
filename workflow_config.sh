@@ -5,7 +5,8 @@ ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 TRAJECTORY_ROOT="$ROOT_DIR/trajectories"
 DATA_ROOT="$ROOT_DIR/data"
 FIGURE_ROOT="$ROOT_DIR/figures"
-BLOBULATOR_DIR="${BLOBULATOR_DIR:-$ROOT_DIR/../blobulator}"
+ZENODO_DOI="10.5281/zenodo.22710682"
+BLOBULATOR_DIR="${BLOBULATOR_DIR:-$ROOT_DIR/../blobulator-v1.1.0}"
 BLOB_GUI_DIR="$BLOBULATOR_DIR/VMD_scripts"
 
 # Process trajectories once per replica. V66 must be analyzed first.
