@@ -28,7 +28,27 @@ def read_OR_file(sequence):
     
     return OR_data
 
-def calc_confidence_intervals(OR, a, b, c, d):
+
+def read_effective_sample_sizes(effective_sample_sizes_file):
+    """
+    Reads the effective sample size for each sequence.
+
+    Arguments
+        effective_sample_sizes_file : str
+            Path to the tab-delimited effective sample-size summary.
+
+    Returns
+        dict
+            Mapping of sequence names to integer effective sample sizes.
+    """
+
+    effective_sample_sizes_data = pd.read_csv(effective_sample_sizes_file, sep="\t")
+    effective_sample_sizes = effective_sample_sizes_data.set_index("sequence")["n_independent_samples"].astype(int).to_dict()
+
+    return effective_sample_sizes
+
+
+def calc_confidence_intervals(OR, a, b, c, d, n_independent_samples):
     """
     Computes the standard error of the log odds ratio and calculates the confidence interval for a 2x2 contingency table of counts (a, b, c, d)
 
@@ -57,7 +77,7 @@ def calc_confidence_intervals(OR, a, b, c, d):
 
     n_frames = a + b + c + d
 
-    se_log_OR_corrected = se_log_OR * np.sqrt(n_frames/n_independent_samples)
+    se_log_OR_corrected = se_log_OR * np.sqrt(n_frames / n_independent_samples)
 
     z_score = 1.96 * se_log_OR_corrected
 
@@ -66,7 +86,7 @@ def calc_confidence_intervals(OR, a, b, c, d):
 
     return ci_lower, ci_upper
 
-def scale_contingency_table(a, b, c, d):
+def scale_contingency_table(a, b, c, d, n_independent_samples):
     """
     Creates an adjusted table scaled counts (a, b, c, d) which sum to n_independent_samples
 
@@ -106,7 +126,7 @@ def scale_contingency_table(a, b, c, d):
 
     return scaled_int
 
-def compute_fisher_exact(a, b, c, d):
+def compute_fisher_exact(a, b, c, d, n_independent_samples):
     """
     Computes the Fisher's exact test for a 2x2 contingency table of counts (a, b, c, d)
 
@@ -128,7 +148,7 @@ def compute_fisher_exact(a, b, c, d):
     """
 
     # Corrected contingency table
-    a_corrected, b_corrected, c_corrected, d_corrected = scale_contingency_table(a, b, c, d)
+    a_corrected, b_corrected, c_corrected, d_corrected = scale_contingency_table(a, b, c, d, n_independent_samples)
 
     # Fisher test using corrected values
     odds_ratio, p_value = stats.fisher_exact([[a_corrected, b_corrected], [c_corrected, d_corrected]])
@@ -160,7 +180,7 @@ def association_to_blob_names(association):
 
     return name_A, name_B
 
-def plot_OR():
+def plot_OR(effective_sample_sizes):
     """
     Plots the odds ratios for all sequences of two blob pairs for a given association.
 
@@ -184,10 +204,11 @@ def plot_OR():
         state_d = data_df.iloc[0, 4]
 
         # Use Fisher exact test to determine whether the odds ratios are significant from 1
-        fisher_OR, p = compute_fisher_exact(state_a, state_b, state_c, state_d)
+        n_independent_samples = effective_sample_sizes[sequence]
+        fisher_OR, p = compute_fisher_exact(state_a, state_b, state_c, state_d, n_independent_samples)
 
         # Use Wald test for calculating the confidence intervals and plotting the error bars
-        ci_lower, ci_upper = calc_confidence_intervals(fisher_OR, state_a, state_b, state_c, state_d)
+        ci_lower, ci_upper = calc_confidence_intervals(fisher_OR, state_a, state_b, state_c, state_d, n_independent_samples)
 
         odds_ratios.append(fisher_OR)
         ci_lowers.append(ci_lower)
@@ -245,7 +266,7 @@ if __name__ == "__main__":
     parser.add_argument("--mediator_blob_index", required=True, type=int)
     parser.add_argument("--N_blob_index", required=True, type=int)
     parser.add_argument("--C_blob_index", required=True, type=int)
-    parser.add_argument("--n_independent_samples", required=False, default=1088, help="Number of samples (1088).")
+    parser.add_argument("--effective_sample_sizes_file", required=True, help="Path to the tab-delimited effective sample-size summary.")
     parser.add_argument("--sequences", required=False, default="F66 M66 V66 L66 A66 Y66 I66", help="Sequence names.")
 
     args = parser.parse_args()
@@ -257,8 +278,8 @@ if __name__ == "__main__":
     mediator_blob_index = args.mediator_blob_index
     N_blob_index = args.N_blob_index
     C_blob_index = args.C_blob_index
-    n_independent_samples = int(args.n_independent_samples)
     sequences = args.sequences.split()
+    effective_sample_sizes = read_effective_sample_sizes(args.effective_sample_sizes_file)
 
     blob_id_to_blob_name = {
         args.variant_blob_index: "v",
@@ -273,4 +294,4 @@ if __name__ == "__main__":
         for blob_id in args.association.split("_")
     )
 
-    plot_OR()
+    plot_OR(effective_sample_sizes)
