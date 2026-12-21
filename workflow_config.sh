@@ -35,6 +35,5 @@ STATE2="MN_NC"
 STATE3="VM_NC"
 
 # Only replica 0 runs these comparisons. Other replicas use parameters Lmin=4, H*=0.37, cutoff=5.5A.
-# Lmin 5 / Hstar 0.40 is intentionally excluded.
-BLOBULATION_PARAMETERS=("$MAIN_BLOBULATION_PARAMETERS" "3 0.33" "3 0.37" "3 0.40" "4 0.33" "4 0.40" "5 0.33" "5 0.37")
+BLOBULATION_PARAMETERS=("$MAIN_BLOBULATION_PARAMETERS" "4 0.38" "4 0.39")
 BLOB_CONTACT_CUTOFFS=("$MAIN_CUTOFF" 5 6)
