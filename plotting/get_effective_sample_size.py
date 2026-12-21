@@ -251,7 +251,7 @@ def plot_all_sequences_statistical_inefficiency(sequence_results, output_file):
             label=sequence,
         )
 
-    axis.set_xlabel("Block width (ns)", fontsize=18)
+    axis.set_xlabel("Maximum autocorrelation lag (ns)", fontsize=18)
     axis.set_ylabel(r"$1 + 2\tau_{ac}$ (dimensionless)", fontsize=18)
     axis.tick_params(axis="both", labelsize=14)
     axis.legend()
@@ -299,7 +299,7 @@ def plot_all_sequences_effective_sample_size(sequence_results, output_file):
             linewidth=1,
         )
 
-    axis.set_xlabel("Block width (ns)", fontsize=18)
+    axis.set_xlabel("Maximum autocorrelation lag (ns)", fontsize=18)
     axis.set_ylabel("Effective sample size", fontsize=18)
     axis.tick_params(axis="both", labelsize=14)
     axis.legend()
