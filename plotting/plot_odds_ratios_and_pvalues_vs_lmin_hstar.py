@@ -115,7 +115,7 @@ def significance_stars(p_value):
 
 def plot_odds_ratios_vs_lmin_hstar(statistics, output_path):
     """
-    Plots grouped odds ratios with confidence intervals across Lmin and Hstar.
+    Plots grouped odds ratios with confidence intervals across Hstar for Lmin=4.
 
     Arguments
         statistics : dict
@@ -130,48 +130,45 @@ def plot_odds_ratios_vs_lmin_hstar(statistics, output_path):
     """
 
     x = np.arange(len(SEQUENCES))
-    fig, axes = plt.subplots(len(HSTAR_GROUPS), len(ASSOCIATIONS), figsize=FIGURE_SIZE, sharey=True)
+    figure, axes = plt.subplots(1, len(ASSOCIATIONS), figsize=(22, ODDS_FIGURE_HEIGHT), squeeze=False, sharey=True)
+    n_conditions = len(DATASETS)
 
-    for row_index, (hstar_label, dataset_indices) in enumerate(HSTAR_GROUPS):
+    for column_index, association in enumerate(ASSOCIATIONS):
+        axis = axes.flat[column_index]
 
-        for column_index, association in enumerate(ASSOCIATIONS):
-            ax = axes[row_index, column_index]
-            n_conditions = len(dataset_indices)
+        for condition_index, (lmin, hstar, directory, mapping) in enumerate(DATASETS):
+            odds, lower, upper, p_values = [], [], [], []
 
-            for condition_index, dataset_index in enumerate(dataset_indices):
-                lmin, hstar, directory, mapping = DATASETS[dataset_index]
-                odds, lower, upper, p_values = [], [], [], []
+            for sequence in SEQUENCES:
+                value, ci_low, ci_high, p = statistics[association][(sequence, lmin, hstar)]
+                odds.append(value)
+                lower.append(value - ci_low)
+                upper.append(ci_high - value)
+                p_values.append(p)
 
-                for sequence in SEQUENCES:
-                    value, ci_low, ci_high, p = statistics[association][(sequence, lmin, hstar)]
-                    odds.append(value)
-                    lower.append(value - ci_low)
-                    upper.append(ci_high - value)
-                    p_values.append(p)
+            positions = x + (condition_index - (n_conditions - 1) / 2) * ODDS_BAR_WIDTH
+            errors = [lower, upper]
+            axis.bar(positions, odds, width=ODDS_BAR_WIDTH, yerr=errors, capsize=2, color=HSTAR_COLORS[hstar], label=HSTAR_LEGEND_LABEL_TEMPLATE.format(hstar=hstar), error_kw={"elinewidth": 0.8})
 
-                positions = x + (condition_index - (n_conditions - 1) / 2) * ODDS_BAR_WIDTH
-                ax.bar(positions, odds, width=ODDS_BAR_WIDTH, color=LMIN_COLORS[lmin], yerr=[lower, upper], capsize=ERROR_CAP_SIZE, label=LEGEND_LABEL_TEMPLATE.format(lmin=lmin), error_kw=ERROR_STYLE)
+            for position, value, error, p_value in zip(positions, odds, upper, p_values):
+                stars = significance_stars(p_value)
+                if stars:
+                    axis.text(position, value + error + 0.12, stars, ha="center", va="bottom", fontsize=8)
 
-                for position, value, error, p_value in zip(positions, odds, upper, p_values):
-                    stars = significance_stars(p_value)
-                    if stars:
-                        ax.text(position, value + error + STAR_OFFSET, stars, ha=STAR_HORIZONTAL_ALIGNMENT, va=STAR_VERTICAL_ALIGNMENT, fontsize=STAR_FONT_SIZE)
-
-            ax.axhline(REFERENCE_VALUE, color=REFERENCE_COLOR, linestyle=REFERENCE_LINE_STYLE, linewidth=REFERENCE_LINE_WIDTH)
-            ax.set_title(association, fontsize=TITLE_FONT_SIZE)
-            ax.set_xticks(x)
-            ax.tick_params(axis="both", labelsize=TICK_FONT_SIZE)
-            ax.set_xticklabels(SEQUENCES, fontsize=TICK_FONT_SIZE)
-            ax.set_ylim(Y_LIMITS)
-            if column_index == 0:
-                ax.set_ylabel(Y_LABEL_TEMPLATE.format(hstar_label=hstar_label), fontsize=AXIS_LABEL_FONT_SIZE)
+        axis.axhline(1.0, linestyle="--", color="black", linewidth=0.9)
+        axis.set_title(association, fontsize=20)
+        axis.set_xticks(x)
+        axis.set_xticklabels(SEQUENCES)
+        axis.set_ylim(0, 10)
+        axis.tick_params(axis="both", labelsize=18)
+        if column_index == 0:
+            axis.set_ylabel("OR", fontsize=20)
 
     handles, labels = axes[0, 0].get_legend_handles_labels()
-    fig.legend(handles, labels, loc=LEGEND_LOCATION, bbox_to_anchor=LEGEND_ANCHOR, ncol=LEGEND_COLUMNS, frameon=LEGEND_FRAME, fontsize=LEGEND_FONT_SIZE)
-    fig.subplots_adjust(left=LEFT_MARGIN, right=RIGHT_MARGIN, bottom=BOTTOM_MARGIN, top=TOP_MARGIN, wspace=COLUMN_SPACING, hspace=ROW_SPACING)
-
-    fig.savefig(output_path, bbox_inches=SAVE_BOUNDING_BOX)
-    plt.close(fig)
+    figure.legend(handles, labels, loc="lower left", bbox_to_anchor=(0.06, ODDS_LEGEND_HEIGHT / ODDS_FIGURE_HEIGHT), ncol=3, fontsize=20, frameon=False)
+    figure.subplots_adjust(left=0.06, right=0.995, bottom=ODDS_BOTTOM_MARGIN / ODDS_FIGURE_HEIGHT, top=1 - ODDS_TOP_MARGIN / ODDS_FIGURE_HEIGHT, wspace=0.06)
+    figure.savefig(output_path, bbox_inches="tight")
+    plt.close(figure)
 
 
 def resolve_input_path(input_path):
@@ -194,7 +191,7 @@ def resolve_input_path(input_path):
     """
 
     input_path = Path(input_path)
-    first_directory = DATASETS[0][2]
+    first_directory = DATASET_DEFINITIONS[0][2]
     if (input_path / first_directory).is_dir():
 
         return input_path
@@ -205,6 +202,45 @@ def resolve_input_path(input_path):
         return replica_root
 
     raise FileNotFoundError(f"Could not find {first_directory} below {input_path} or below {replica_root}.")
+
+
+def get_blob_association_mappings(data_directory, lmin, hstar):
+    """
+    Reads resolved blob indices and creates filenames for the four physical associations.
+
+    Arguments
+        data_directory : pathlib.Path
+            Directory containing the parameterization data.
+        lmin : int
+            Minimum blob length used for the parameterization.
+        hstar : float
+            Hstar value used for the parameterization.
+
+    Returns
+        dict
+            Mapping of physical associations to odds-ratio filename suffixes.
+    """
+
+    blob_indices_filename = data_directory / f"blob_indices_Lmin{lmin}_Hstar{hstar}.txt"
+    blob_indices = {}
+    with blob_indices_filename.open() as blob_indices_file:
+        for line in blob_indices_file:
+            if "=" in line:
+                key, value = line.strip().split("=", maxsplit=1)
+                blob_indices[key] = int(value)
+
+    variant_blob_index = blob_indices["variant_blob_index"]
+    mediator_blob_index = blob_indices["mediator_blob_index"]
+    n_blob_index = blob_indices["N_blob_index"]
+    c_blob_index = blob_indices["C_blob_index"]
+    association_mappings = {
+        ASSOCIATIONS[0]: f"{variant_blob_index}_{n_blob_index}_to_{n_blob_index}_{c_blob_index}",
+        ASSOCIATIONS[1]: f"{variant_blob_index}_{c_blob_index}_to_{n_blob_index}_{c_blob_index}",
+        ASSOCIATIONS[2]: f"{variant_blob_index}_{mediator_blob_index}_to_{mediator_blob_index}_{n_blob_index}",
+        ASSOCIATIONS[3]: f"{mediator_blob_index}_{n_blob_index}_to_{n_blob_index}_{c_blob_index}",
+    }
+
+    return association_mappings
 
 
 
@@ -264,42 +300,40 @@ def plot_pvalues_vs_hstar_for_lmins(values, output_path, selected_lmins, sequenc
         None
     """
 
-    fig, axes = plt.subplots(len(selected_lmins), 4, figsize=(13, 4.2 * len(selected_lmins)), squeeze=False, sharey=True)
+    figure, axes = plt.subplots(1, len(ASSOCIATIONS), figsize=(PVALUE_FIGURE_WIDTH, PVALUE_FIGURE_HEIGHT), squeeze=False, sharey=True)
 
-    for row, selected_lmin in enumerate(selected_lmins):
-        hstar_values = sorted({dataset[1] for dataset in DATASETS if dataset[0] == selected_lmin})
+    selected_lmin = selected_lmins[0]
+    hstar_values = sorted({dataset[1] for dataset in DATASETS if dataset[0] == selected_lmin})
 
-        for column, association in enumerate(ASSOCIATIONS):
-            axis = axes[row, column]
-            for sequence in sequences:
-                color = SEQ_COLORS[sequence]
-                p_values = []
-                for hstar in hstar_values:
-                    key = (sequence, selected_lmin, hstar)
-                    p_values.append(values[association][key])
+    for column, association in enumerate(ASSOCIATIONS):
+        axis = axes[0, column]
+        for sequence in sequences:
+            color = SEQ_COLORS[sequence]
+            p_values = []
+            for hstar in hstar_values:
+                key = (sequence, selected_lmin, hstar)
+                p_values.append(values[association][key])
 
-                axis.plot(hstar_values, p_values, marker="o", color=color, linewidth=1.5, label=sequence)
+            axis.plot(hstar_values, p_values, marker=PVALUE_MARKER, color=color, linewidth=PVALUE_LINE_WIDTH, label=sequence)
 
-            axis.axhline(0.05, color="black", linestyle="--", linewidth=3)
-            axis.set_yscale("log")
-            if row == len(selected_lmins) - 1:
-                axis.set_xlabel("H*", fontsize=AXIS_LABEL_FONT_SIZE)
-            axis.set_ylabel(f"p-value, Lmin = {selected_lmin}", fontsize=AXIS_LABEL_FONT_SIZE)
-            if row == 0:
-                axis.set_title(association, fontsize=AXIS_LABEL_FONT_SIZE)
-            axis.set_xticks(hstar_values)
-            axis.tick_params(axis="both", labelsize=TICK_FONT_SIZE)
-            axis.grid(True, axis="y", alpha=0.25)
-            if column > 0:
-                axis.set_ylabel("")
-                axis.tick_params(axis="y", labelleft=False)
+        axis.axhline(SIGNIFICANCE_THRESHOLD, color=REFERENCE_COLOR, linestyle=REFERENCE_LINE_STYLE, linewidth=PVALUE_REFERENCE_LINE_WIDTH)
+        axis.set_yscale("log")
+        axis.set_xlabel("H*", fontsize=LABEL_FONT_SIZE)
+        axis.set_title(association, fontsize=LABEL_FONT_SIZE)
+        axis.set_xticks(hstar_values)
+        axis.tick_params(axis="both", labelsize=TICK_FONT_SIZE)
+        axis.grid(True, axis="y", alpha=GRID_ALPHA)
+        if column == 0:
+            axis.set_ylabel("p-value", fontsize=LABEL_FONT_SIZE)
+        else:
+            axis.tick_params(axis="y", labelleft=False)
 
     handles, labels = axes.flat[0].get_legend_handles_labels()
-    fig.legend(handles, labels, loc="lower left", ncol=4, bbox_to_anchor=(0, -0.05), frameon=False, fontsize=AXIS_LABEL_FONT_SIZE)
+    figure.legend(handles, labels, loc=LEGEND_LOCATION, ncol=PVALUE_LEGEND_COLUMNS, bbox_to_anchor=(0, PVALUE_LEGEND_HEIGHT / PVALUE_FIGURE_HEIGHT), frameon=False, fontsize=LABEL_FONT_SIZE)
 
-    fig.subplots_adjust(left=0.06, right=0.99, bottom=0.09, top=0.96, wspace=0.30, hspace=0.20)
-    fig.savefig(output_path, bbox_inches="tight")
-    plt.close(fig)
+    figure.subplots_adjust(left=LEFT_MARGIN, right=PVALUE_RIGHT_MARGIN, bottom=PVALUE_BOTTOM_MARGIN / PVALUE_FIGURE_HEIGHT, top=1 - PVALUE_TOP_MARGIN / PVALUE_FIGURE_HEIGHT, wspace=PVALUE_COLUMN_SPACING)
+    figure.savefig(output_path, bbox_inches=SAVE_BOUNDING_BOX)
+    plt.close(figure)
 
 
 def plot_pvalues_vs_lmin_for_hstars(values, output_path, selected_hstars, sequences):
@@ -408,6 +442,18 @@ if __name__ == "__main__":
 
     # Figure dimensions, margins, and spacing.
     FIGURE_SIZE = (22, 15)
+    PVALUE_FIGURE_WIDTH = 13
+    PVALUE_REFERENCE_HEIGHT = 4.2 * 3
+    PVALUE_PANEL_HEIGHT = PVALUE_REFERENCE_HEIGHT * (0.96 - 0.09) / (3 + 2 * 0.20)
+    PVALUE_BOTTOM_MARGIN = PVALUE_REFERENCE_HEIGHT * 0.09
+    PVALUE_TOP_MARGIN = PVALUE_REFERENCE_HEIGHT * (1 - 0.96)
+    PVALUE_LEGEND_HEIGHT = PVALUE_REFERENCE_HEIGHT * -0.05
+    PVALUE_FIGURE_HEIGHT = PVALUE_PANEL_HEIGHT + PVALUE_BOTTOM_MARGIN + PVALUE_TOP_MARGIN
+    ODDS_PANEL_HEIGHT = 15 * (0.95 - 0.12) / (3 + 2 * 0.24)
+    ODDS_BOTTOM_MARGIN = 15 * 0.12
+    ODDS_TOP_MARGIN = 15 * (1 - 0.95)
+    ODDS_LEGEND_HEIGHT = 15 * 0.05
+    ODDS_FIGURE_HEIGHT = ODDS_PANEL_HEIGHT + ODDS_BOTTOM_MARGIN + ODDS_TOP_MARGIN
     LEFT_MARGIN = 0.06
     RIGHT_MARGIN = 0.995
     BOTTOM_MARGIN = 0.12
@@ -420,10 +466,11 @@ if __name__ == "__main__":
     TITLE_FONT_SIZE = 20
     TICK_FONT_SIZE = 18
     AXIS_LABEL_FONT_SIZE = 20
+    LABEL_FONT_SIZE = 20
     LEGEND_FONT_SIZE = 20
     STAR_FONT_SIZE = 8
-    Y_LABEL_TEMPLATE = "OR, {hstar_label}"
-    LEGEND_LABEL_TEMPLATE = "$L_{{min}}={lmin}$"
+    Y_LABEL_TEMPLATE = "OR, Lmin = {lmin}"
+    HSTAR_LEGEND_LABEL_TEMPLATE = "$H^*={hstar}$"
     Y_LIMITS = (0, 10)
 
     # Bars, error bars, and significance labels.
@@ -435,10 +482,10 @@ if __name__ == "__main__":
     STAR_OFFSET = 0.12
     STAR_HORIZONTAL_ALIGNMENT = "center"
     STAR_VERTICAL_ALIGNMENT = "bottom"
-    LMIN_COLORS = {
-        3: "#0072B2",
-        4: "#E98E17",
-        5: "#009607",
+    HSTAR_COLORS = {
+        0.37: "#0072B2",
+        0.38: "#E98E17",
+        0.39: "#009607",
     }
 
     # Reference line and legend.
@@ -446,16 +493,18 @@ if __name__ == "__main__":
     REFERENCE_COLOR = "black"
     REFERENCE_LINE_STYLE = "--"
     REFERENCE_LINE_WIDTH = 0.9
+    PVALUE_REFERENCE_LINE_WIDTH = 3
+    SIGNIFICANCE_THRESHOLD = 0.05
+    GRID_ALPHA = 0.25
     LEGEND_LOCATION = "lower left"
     LEGEND_ANCHOR = (0.06, 0.05)
     LEGEND_COLUMNS = 3
+    PVALUE_LEGEND_COLUMNS = 4
+    PVALUE_COLUMN_SPACING = 0.30
+    PVALUE_RIGHT_MARGIN = 0.99
+    PVALUE_MARKER = "o"
+    PVALUE_LINE_WIDTH = 1.5
     LEGEND_FRAME = False
-    HSTAR_GROUPS = [
-        (r"$\mathrm{H}^*=0.33$", [0, 4, 6]),
-        (r"$\mathrm{H}^*=0.37$", [1, 3, 7]),
-        (r"$\mathrm{H}^*=0.40$", [2, 5]),
-    ]
-
     parser = argparse.ArgumentParser(description="Plot odds ratios and Fisher p-values for Lmin and Hstar parameter sets.")
     parser.add_argument("--input_path", required=True, help="Root containing replica_0/Lmin*_Hstar* directories")
     parser.add_argument("--output_path", required=True, help="Directory in which to save the three output PDFs.")
@@ -476,56 +525,16 @@ if __name__ == "__main__":
         r"$m$-$n$ $\rightarrow$ $n$-$c$",
     ]
 
-    # Each entry is (Lmin, Hstar, data directory, association-to-filename map).
+    # Each entry is (Lmin, Hstar, data directory).
+    DATASET_DEFINITIONS = [
+        (4, 0.37, "Lmin4_Hstar0.37_original_params/cutoff_5.5A_original_params"),
+        (4, 0.38, "Lmin4_Hstar0.38"),
+        (4, 0.39, "Lmin4_Hstar0.39"),
+    ]
+    resolved_input_path = resolve_input_path(input_path)
     DATASETS = [
-        (3, 0.33, "Lmin3_Hstar0.33", {
-            ASSOCIATIONS[0]: "10_2_to_2_20",
-            ASSOCIATIONS[1]: "10_20_to_2_20",
-            ASSOCIATIONS[2]: "10_16_to_16_2",
-            ASSOCIATIONS[3]: "16_2_to_2_20",
-        }),
-        (3, 0.37, "Lmin3_Hstar0.37", {
-            ASSOCIATIONS[0]: "10_2_to_2_18",
-            ASSOCIATIONS[1]: "10_18_to_2_18",
-            ASSOCIATIONS[2]: "10_14_to_14_2",
-            ASSOCIATIONS[3]: "14_2_to_2_18",
-        }),
-        (3, 0.40, "Lmin3_Hstar0.40", {
-            ASSOCIATIONS[0]: "10_2_to_2_18",
-            ASSOCIATIONS[1]: "10_18_to_2_18",
-            ASSOCIATIONS[2]: "10_14_to_14_2",
-            ASSOCIATIONS[3]: "14_2_to_2_18",
-        }),
-        (4, 0.37, "Lmin4_Hstar0.37_original_params/cutoff_5.5A_original_params", {
-            ASSOCIATIONS[0]: "8_2_to_2_16",
-            ASSOCIATIONS[1]: "8_16_to_2_16",
-            ASSOCIATIONS[2]: "8_12_to_12_2",
-            ASSOCIATIONS[3]: "12_2_to_2_16",
-        }),
-        (4, 0.33, "Lmin4_Hstar0.33", {
-            ASSOCIATIONS[0]: "6_2_to_2_14",
-            ASSOCIATIONS[1]: "6_14_to_2_14",
-            ASSOCIATIONS[2]: "6_10_to_10_2",
-            ASSOCIATIONS[3]: "10_2_to_2_14",
-        }),
-        (4, 0.40, "Lmin4_Hstar0.40", {
-            ASSOCIATIONS[0]: "8_2_to_2_15",
-            ASSOCIATIONS[1]: "8_15_to_2_15",
-            ASSOCIATIONS[2]: "8_10_to_10_2",
-            ASSOCIATIONS[3]: "10_2_to_2_15",
-        }),
-        (5, 0.33, "Lmin5_Hstar0.33", {
-            ASSOCIATIONS[0]: "6_2_to_2_12",
-            ASSOCIATIONS[1]: "6_12_to_2_12",
-            ASSOCIATIONS[2]: "6_8_to_8_2",
-            ASSOCIATIONS[3]: "8_2_to_2_12",
-        }),
-        (5, 0.37, "Lmin5_Hstar0.37", {
-            ASSOCIATIONS[0]: "8_2_to_2_14",
-            ASSOCIATIONS[1]: "8_14_to_2_14",
-            ASSOCIATIONS[2]: "8_10_to_10_2",
-            ASSOCIATIONS[3]: "10_2_to_2_14",
-        }),
+        (lmin, hstar, directory, get_blob_association_mappings(resolved_input_path / directory, lmin, hstar))
+        for lmin, hstar, directory in DATASET_DEFINITIONS
     ]
 
     OUTPUT_FILENAME = "odds_ratios_Lmin_Hstar_comparison.pdf"
@@ -540,8 +549,8 @@ if __name__ == "__main__":
         "Y66": "limegreen",
         "I66": "darkviolet",
     }
-    SELECTED_LMINS = [3, 4, 5]
-    SELECTED_HSTARS = [0.33, 0.37, 0.40]
+    SELECTED_LMINS = [4]
+    SELECTED_HSTARS = [0.37, 0.38, 0.39]
     HSTAR_PVALUE_FILENAME = "pvalues_vs_Hstar.pdf"
     LMIN_PVALUE_FILENAME = "pvalues_vs_Lmin.pdf"
     main()
