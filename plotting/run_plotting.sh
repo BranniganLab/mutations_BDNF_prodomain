@@ -13,12 +13,12 @@ BLOB_INDICES_FILE="$INPUT_DIR/blob_indices_Lmin${MAIN_L_MIN}_Hstar${MAIN_H_STAR}
 
 mkdir -p "$FIGURE_DIR"
 
-# # Calculate effective sample sizes before analyses that use them
-# python3 get_effective_sample_size.py \
-# 	--input_path "$INPUT_DIR" \
-# 	--output_path "$FIGURE_DIR" \
-# 	--effective_sample_sizes_output_file "$FIGURE_DIR/effective_sample_sizes.txt" \
-# 	--sequences "$SEQUENCES"
+# Calculate effective sample sizes before analyses that use them
+python3 get_effective_sample_size.py \
+	--input_path "$INPUT_DIR" \
+	--output_path "$FIGURE_DIR" \
+	--effective_sample_sizes_output_file "$FIGURE_DIR/effective_sample_sizes.txt" \
+	--sequences "$SEQUENCES"
 
 if [[ ! -f "$BLOB_INDICES_FILE" ]]; then
 	echo "ERROR: Blob-index file not found: $BLOB_INDICES_FILE"
@@ -81,13 +81,13 @@ MEDIATOR_BLOB_INDEX_NO_SBLOBS="$mediator_blob_index_no_s_blobs"
 # 	--input_path "$INPUT_DIR" \
 # 	--output_path "$FIGURE_DIR" 			
 
-# Plot radius of gyration vs Ree and N-C contacts  
-python3 plot_rg_vs_termini_correlation.py \
-	--input_path "$INPUT_DIR" \
-	--output_path "$FIGURE_DIR" \
-	--N_blob_index "$N_BLOB_INDEX" \
-	--C_blob_index "$C_BLOB_INDEX" \
-	--effective_sample_sizes_file "$FIGURE_DIR/effective_sample_sizes.txt"
+# # Plot radius of gyration vs Ree and N-C contacts  
+# python3 plot_rg_vs_termini_correlation.py \
+# 	--input_path "$INPUT_DIR" \
+# 	--output_path "$FIGURE_DIR" \
+# 	--N_blob_index "$N_BLOB_INDEX" \
+# 	--C_blob_index "$C_BLOB_INDEX" \
+# 	--effective_sample_sizes_file "$FIGURE_DIR/effective_sample_sizes.txt"
 
 # # Plot the frequencies of contact states: V-N -> N-C
 # python3 plot_state_freq.py \
@@ -226,12 +226,6 @@ python3 plot_rg_vs_termini_correlation.py \
 
 # # python3 plot_all_residue_contacts.py \
 # 	--state "total_ensemble" \
-# 	--res_type "ca" \
-# 	--input_path "$INPUT_DIR" \
-# 	--output_path "$FIGURE_DIR"	
-
-# # python3 plot_all_residue_contacts.py \
-# 	--state "total_ensemble" \
 # 	--res_type "bb" \
 # 	--input_path "$INPUT_DIR" \
 # 	--output_path "$FIGURE_DIR"	
@@ -260,11 +254,11 @@ python3 plot_rg_vs_termini_correlation.py \
 # 	--output_path "$FIGURE_DIR" \
 # 	--effective_sample_sizes_file "$FIGURE_DIR/effective_sample_sizes.txt"
 
-# # Plot odds ratios and p-values across Lmin and Hstar parameter sets
-# python3 plot_odds_ratios_and_pvalues_vs_lmin_hstar.py \
-# 	--input_path "$DATA_ROOT/replica_$MAIN_REPLICA" \
-# 	--output_path "$FIGURE_DIR" \
-# 	--effective_sample_sizes_file "$FIGURE_DIR/effective_sample_sizes.txt"
+# Plot odds ratios and p-values across Lmin and Hstar parameter sets
+python3 plot_odds_ratios_and_pvalues_vs_lmin_hstar.py \
+	--input_path "$DATA_ROOT/replica_$MAIN_REPLICA" \
+	--output_path "$FIGURE_DIR" \
+	--effective_sample_sizes_file "$FIGURE_DIR/effective_sample_sizes.txt"
 
 # # Plot secondary structure for V-M M-N contact state, raw_traj_path is need for .tpr file
 # python3 calc_secondary_structure.py \
